@@ -1,0 +1,16 @@
+package com.rkexus.ninekey.bridge.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+/** NineKey's own per-game data. The core's database is never written by NineKey. */
+@Entity(tableName = "game_meta")
+internal data class GameMeta(
+    /** The core's install folder name for the game (stable across app restarts). */
+    @PrimaryKey val gameKey: String,
+    val favourite: Boolean = false,
+    /** Epoch millis of the last launch, or null if never launched from NineKey. */
+    val lastPlayedAt: Long? = null,
+    /** Total time played. Not tracked yet (needs a signal from the game process). */
+    val playTimeMs: Long = 0,
+)

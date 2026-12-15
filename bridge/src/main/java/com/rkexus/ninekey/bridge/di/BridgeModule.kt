@@ -1,0 +1,33 @@
+package com.rkexus.ninekey.bridge.di
+
+import android.content.Context
+import androidx.room.Room
+import com.rkexus.ninekey.bridge.CoreBridge
+import com.rkexus.ninekey.bridge.NineKeyBridge
+import com.rkexus.ninekey.bridge.data.GameMetaDao
+import com.rkexus.ninekey.bridge.data.NineKeyDatabase
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal abstract class BridgeModule {
+
+    @Binds
+    abstract fun bindBridge(impl: CoreBridge): NineKeyBridge
+
+    companion object {
+        @Provides
+        @Singleton
+        fun provideDatabase(@ApplicationContext context: Context): NineKeyDatabase =
+            Room.databaseBuilder(context, NineKeyDatabase::class.java, "ninekey.db").build()
+
+        @Provides
+        fun provideGameMetaDao(db: NineKeyDatabase): GameMetaDao = db.gameMetaDao()
+    }
+}

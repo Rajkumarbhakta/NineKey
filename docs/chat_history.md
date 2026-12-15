@@ -132,3 +132,37 @@ A running log of every working session with Claude. Read this before starting a 
 **Decisions (Rajkumar)**
 - Commit the theme on `spike/bridge` (no push).
 - Next build: the Library shell (bottom nav, Empty library + Library screens).
+- Theme committed: `e8937455`.
+
+---
+
+## 2026-12-16 — Session 1 (cont.): Library shell
+
+**Decisions (Rajkumar)**
+- Tile art: game icon scaled up crisp (nearest-neighbour) on a tile tinted from the icon's main colour.
+- Game data the core doesn't store (favourite, last played, play time): a NineKey Room DB in `:bridge` + Hilt, per the plan's stack.
+- Navigation: Navigation 3.
+- Plan vs design: the design wins — bottom nav (Library / Favourites / Settings) + Import FAB, not the plan's "floating toolbar" (plan to be updated).
+
+### Built
+- **Gradle:** Hilt 2.61, KSP 2.3.15, Room 2.8.5, Navigation 3 1.2.2 (+ lifecycle-viewmodel-navigation3), kotlinx-serialization, palette-ktx. `:ninekey` has `compileOnly(project(":app"))` only so Hilt can see `EmulatorApplication` (the UI still talks to the core through `:bridge` only).
+- **Bridge (`:bridge`):** `data/` Room DB `ninekey.db` (`game_meta`: key, favourite, lastPlayedAt, playTimeMs) + `di/BridgeModule`. `CoreBridge` is now a Hilt singleton that follows the attached activity (`attach(activity)`), merges the core's app list with `game_meta`, and adds `setFavourite`, `importFolder` (DocumentsContract, .jar/.jad/.kjx) and records last played on `launch`.
+- **App (`:ninekey`):** `NineKeyApplication` (@HiltAndroidApp, extends the core's `EmulatorApplication`); `NineKeyActivity` replaces the spike `LibraryActivity` (file/folder pickers, `bridge.attach`).
+- `navigation/`: routes + `NavigationState`/`Navigator` from the Nav 3 multiple-back-stacks recipe (one stack per tab, exit through Library).
+- `ui/NineKeyApp.kt`: Scaffold + bottom nav (Library / Favourites / Settings, design colours), snackbar, NavDisplay.
+- `ui/library/`: Library (title + sort menu Recently played / Name, search pill → Search, Continue playing hero card, 2-col adaptive grid, Import FAB) and Empty library (keypad illustration, Import games, Import a folder, "Where do I find my games?" dialog with no links or sources).
+- `ui/search/`: search field, All / Favourites chips, result rows with the match highlighted, no-results box. (2D/3D chips from the design left out: the core has no such data.)
+- `ui/favourites/`: grid of favourites, or the empty state (9-sided cookie shape + heart, Browse library).
+- `ui/settings/`: placeholder with About: version + "Based on J2ME Loader by Nikita Shakarun · Apache License 2.0".
+- `ui/components/`: `GameArt` (icon scaled by a whole number with no filtering, on a Palette-derived tile colour), `GameTile`, `ScreenTitle`, import/snackbar locals. `ui/icons/NineKeyIcons.kt`: line icons from the design's SVGs.
+- **Temporary:** long-press a tile toggles favourite (with snackbar) until the Game details screen exists; the empty Favourites text says so.
+
+### Verified on phone R9ZY30X6A8H
+- Library with Diamond Rush (purple tile from its icon) → tap plays → Exit → "Continue playing" card appears.
+- Long-press → "Added to favourites" → shows in Favourites; long-press again → empty Favourites state.
+- Settings shows the credit. Search "dia" → 1 result, "Dia" highlighted; Back returns to Library.
+- Empty library checked by preview render (`EmptyLibraryPreview`).
+
+### Notes / next
+- Play time not tracked yet (needs a signal from the `:midlet` process).
+- Still to do: update the plan text (design wins over the floating toolbar); the core's exit dialog and "J2ME Loader" document-provider name (guardrail 3).

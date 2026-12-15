@@ -1,0 +1,62 @@
+package com.rkexus.ninekey.ui.icons
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+
+/**
+ * Line icons copied from the design file (24×24, 2px round strokes).
+ * Tint them with Icon(tint=…) / LocalContentColor like any Material icon.
+ */
+object NineKeyIcons {
+    val Sort = icon("Sort", "M4 7h16M7 12h10M10 17h4")
+    val Search = icon("Search", circle(11f, 11f, 7f), "M16.5 16.5L21 21")
+    val Filter = icon("Filter", "M4 7h10M18 7h2M4 17h4M12 17h8", circle(16f, 7f, 2f), circle(10f, 17f, 2f))
+    val Play = icon("Play", "M8 5v14l11-7z", filled = setOf(0))
+    val Plus = icon("Plus", "M12 5v14M5 12h14")
+    val Library = icon(
+        "Library",
+        roundRect(4f, 4f, 7f, 7f, 2f), roundRect(13f, 4f, 7f, 7f, 2f),
+        roundRect(4f, 13f, 7f, 7f, 2f), roundRect(13f, 13f, 7f, 7f, 2f),
+    )
+    private const val HEART = "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"
+    val Heart = icon("Heart", HEART)
+    val HeartFilled = icon("HeartFilled", HEART, filled = setOf(0))
+    val Settings = icon(
+        "Settings",
+        circle(12f, 12f, 3.2f),
+        "M12 2.5v3M12 18.5v3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M2.5 12h3M18.5 12h3M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1",
+    )
+    val File = icon("File", "M7 3h7l5 5v13H7zM14 3v5h5")
+    val Folder = icon("Folder", "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z")
+    val Back = icon("Back", "M15 5l-7 7 7 7")
+    val Close = icon("Close", "M6 6l12 12M18 6L6 18")
+    val Check = icon("Check", "M5 12l5 5 9-10")
+    val ChevronRight = icon("ChevronRight", "M9 6l6 6-6 6")
+    val Info = icon("Info", circle(12f, 12f, 9f), "M12 11v6M12 7.5v.5")
+}
+
+private fun circle(cx: Float, cy: Float, r: Float) =
+    "M${cx - r} ${cy}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"
+
+private fun roundRect(x: Float, y: Float, w: Float, h: Float, r: Float) =
+    "M${x + r} ${y}h${w - 2 * r}a$r $r 0 0 1 $r ${r}v${h - 2 * r}a$r $r 0 0 1 ${-r} ${r}" +
+        "h${-(w - 2 * r)}a$r $r 0 0 1 ${-r} ${-r}v${-(h - 2 * r)}a$r $r 0 0 1 $r ${-r}z"
+
+private fun icon(name: String, vararg paths: String, filled: Set<Int> = emptySet()): ImageVector =
+    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+        paths.forEachIndexed { i, d ->
+            addPath(
+                pathData = addPathNodes(d),
+                fill = if (i in filled) SolidColor(Color.Black) else null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+        }
+    }.build()
