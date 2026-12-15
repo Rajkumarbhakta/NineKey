@@ -1,0 +1,54 @@
+// NineKey app: new Compose UI. Talks to the emulator only through :bridge.
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "com.rkexus.ninekey"
+    // Compose 1.13 requires API 37.1 (minor SDK version); the core module stays on 37.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
+    ndkVersion = rootProject.extra["NDK_VERSION"] as String
+
+    defaultConfig {
+        applicationId = "com.rkexus.ninekey"
+        minSdk = rootProject.extra["MIN_SDK"] as Int
+        targetSdk = rootProject.extra["TARGET_SDK"] as Int
+        versionCode = 1
+        versionName = "0.1.0-spike"
+        // The core has a 'default' flavour dimension; NineKey builds against 'play' only for now.
+        missingDimensionStrategy("default", "play")
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
+    buildFeatures {
+        compose = true
+    }
+}
+
+dependencies {
+    implementation(project(":bridge"))
+
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    implementation("androidx.compose.material3:material3:1.5.0")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    // AppCompatActivity + a Material Components theme: the core's installer dialog needs both
+    implementation("androidx.appcompat:appcompat:1.8.0")
+    implementation("com.google.android.material:material:1.14.0")
+}

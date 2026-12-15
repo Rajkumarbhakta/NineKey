@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ninekey_ink">#10221B</color>
+    <color name="ninekey_key">#2A4A3B</color>
+    <color name="ninekey_lit">#C6F25E</color>
+    <color name="ninekey_paper">#F3F1E7</color>
+</resources>

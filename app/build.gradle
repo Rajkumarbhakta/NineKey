@@ -1,7 +1,7 @@
-import com.android.build.api.variant.ResValue
-
+// NineKey: this module is the emulator core (upstream J2ME Loader), built as a library.
+// The NineKey app (:ninekey) owns applicationId, versioning, signing and shrinking.
 plugins {
-    id 'com.android.application'
+    id 'com.android.library'
 }
 
 def midletArchivesBaseName
@@ -12,45 +12,22 @@ android {
     namespace 'ru.playsoftware.j2meloader'
 
     defaultConfig {
-        applicationId "ru.playsoftware.j2meloader"
         minSdk MIN_SDK
         targetSdk TARGET_SDK
-        versionCode 103
-        versionName "1.9.1"
+        // NineKey: library BuildConfig has no VERSION_NAME; core code reads it, so keep upstream's value here
+        buildConfigField 'String', 'VERSION_NAME', '"1.9.1"'
         resValue 'string', 'app_name', rootProject.name
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    androidResources {
-        generateLocaleConfig true
-    }
-
-    signingConfigs {
-        release {
-            Properties keystoreProps = new Properties()
-            File keystorePropsFile = rootProject.file("keystore.properties")
-            if (keystorePropsFile.exists()) {
-                keystoreProps.load(new FileInputStream(keystorePropsFile))
-                keyAlias keystoreProps['keyAlias']
-                keyPassword keystoreProps['keyPassword']
-                storeFile file(keystoreProps['storeFile'])
-                storePassword keystoreProps['storePassword']
-            }
-        }
+        consumerProguardFiles 'proguard-rules.pro', 'proguard-common.pro'
     }
 
     buildTypes {
         release {
-            minifyEnabled true
-            shrinkResources true
-            signingConfig signingConfigs.release
+            minifyEnabled false
         }
         debug {
-            applicationIdSuffix '.debug'
             jniDebuggable true
-            multiDexEnabled true
-            multiDexKeepProguard file('multidex-config.pro')
         }
     }
 
@@ -62,28 +39,18 @@ android {
     productFlavors {
         play {
             buildConfigField 'boolean', 'FULL_EMULATOR', 'true'
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
-                    'proguard-rules.pro', 'proguard-common.pro'
-            versionNameSuffix "-play"
         }
         open {
             buildConfigField 'boolean', 'FULL_EMULATOR', 'true'
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
-                    'proguard-rules.pro', 'proguard-common.pro'
-            versionNameSuffix "-open"
         }
         fdroid {
             buildConfigField 'boolean', 'FULL_EMULATOR', 'true'
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
-                    'proguard-rules.pro', 'proguard-common.pro'
         }
         dev {
             buildConfigField 'boolean', 'FULL_EMULATOR', 'true'
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
-                    'proguard-rules.pro', 'proguard-common.pro'
-            versionNameSuffix "-dev-" + generateVersionCode()
         }
         // variant dimension for create android port from J2ME app source
+        // NineKey: not built for now (needs an app module of its own; returns with the homebrew-dev feature)
         midlet {
             buildConfigField 'boolean', 'FULL_EMULATOR', 'false'
             // configure midlet's port project params here, as default it read from app manifest,
@@ -91,24 +58,8 @@ android {
             def props = getMidletManifestProperties()
             def midletName = props.getValue('MIDlet-Name').trim()
             def apkName = midletName.replaceAll('[/\\\\:*?\"<>|]', '').replace(' ', '_')
-            applicationId "com.example.androidlet.${apkName.toLowerCase()}"
-            versionName = props.getValue('MIDlet-Version')
             resValue 'string', 'app_name', midletName
             midletArchivesBaseName = apkName
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
-                    'proguard-midlet.pro', 'proguard-common.pro'
-        }
-    }
-
-    bundle {
-        language {
-            enableSplit = false
-        }
-        density {
-            enableSplit = false
-        }
-        abi {
-            enableSplit = true
         }
     }
 
@@ -128,23 +79,6 @@ android {
         prefab true
         buildConfig true
         resValues true
-    }
-}
-
-androidComponents {
-    onVariants(selector().all()) { variant ->
-        if (variant.buildType == 'debug' && variant.flavorName != 'midlet') {
-            variant.resValues.put(
-                    variant.makeResValueKey('string', 'app_name'),
-                    new ResValue('JL-Debug', null))
-        }
-        def baseName = variant.flavorName == 'midlet' ? "${midletArchivesBaseName}-" : "${rootProject.name}-"
-        variant.outputs.each { output ->
-            output.outputFileName.set(output.versionName.map { versionName ->
-                "${baseName}${versionName}-${variant.buildType}.apk"
-                        .replaceAll('--+', '-').replaceAll(' +', '_')
-            })
-        }
     }
 }
 

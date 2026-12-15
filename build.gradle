@@ -2,6 +2,8 @@
 plugins {
     id 'com.android.application' version '9.4.1' apply false
     id 'com.android.library' version '9.4.1' apply false
+    // NineKey: Compose compiler for the new Kotlin modules (must match the Kotlin version AGP uses)
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.4.21' apply false
 }
 
 tasks.register('clean', Delete) {
@@ -10,7 +12,7 @@ tasks.register('clean', Delete) {
 
 ext {
     COMPILE_SDK = 37
-    MIN_SDK = 21
+    MIN_SDK = 26 // NineKey: raised from 21 (plan: Android 8.0+)
     TARGET_SDK = 36
     NDK_VERSION = '29.0.14206865'
 }

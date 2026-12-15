@@ -22,3 +22,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "J2ME Loader"
 include ':app', ':dexlib'
+// NineKey modules: ':app' is now the emulator core library
+include ':bridge', ':ninekey'
