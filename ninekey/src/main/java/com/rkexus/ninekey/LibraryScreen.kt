@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.rkexus.ninekey.bridge.Game
+import com.rkexus.ninekey.ui.theme.NineKeyTheme
 
 /** Spike library: one list, one Import button. Replaced by the designed Library screen after Gate 1. */
 @Composable
@@ -53,17 +54,16 @@ fun LibraryScreen(
                     modifier = Modifier.fillMaxWidth().heightIn(size),
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text("Import games", style = ButtonDefaults.textStyleFor(size))
+                    Text("Import games", style = MaterialTheme.typography.labelLarge)
                 }
             }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Text(
-                "NineKey",
-                style = MaterialTheme.typography.displaySmallEmphasized,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp),
+                "Library",
+                style = MaterialTheme.typography.headlineLarge,
+                modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp),
             )
             if (games.isEmpty()) {
                 EmptyLibrary(Modifier.weight(1f))
@@ -87,10 +87,10 @@ private fun EmptyLibrary(modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().padding(24.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("Your old phone games, reimagined.", style = MaterialTheme.typography.headlineSmall)
+        Text("Bring your games home", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.size(8.dp))
         Text(
-            "Import JAR or JAD files you own. NineKey doesn't include any games.",
+            "Import the JAR or JAD files you already have. NineKey doesn't include any games.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -111,13 +111,13 @@ private fun GameRow(game: Game, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(
                     game.title,
-                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     listOf(game.vendor, game.version).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -1,10 +1,10 @@
 <resources>
-    <!-- Ink background so there is no white flash before Compose draws. -->
+    <!-- Night background (design #0B1611) so there is no white flash before Compose draws. -->
     <style name="Theme.NineKey" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="android:windowBackground">@color/nk_ink</item>
+        <item name="android:windowBackground">@color/nk_night</item>
         <item name="colorPrimary">@color/nk_backlight</item>
     </style>
 
-    <color name="nk_ink">#10221B</color>
+    <color name="nk_night">#0B1611</color>
     <color name="nk_backlight">#C6F25E</color>
 </resources>

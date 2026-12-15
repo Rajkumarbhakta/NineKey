@@ -87,5 +87,48 @@ A running log of every working session with Claude. Read this before starting a 
 - The core's exit path is "Exit → force-close confirmation"; the NineKey in-game overlay should replace this.
 - The core shows a "J2ME Loader" document provider in the system picker; NineKey's will need renaming (guardrail 3).
 
-**Next step**
-- Rajkumar decides: commit the spike? what comes after Gate 1?
+**Decisions (Rajkumar)**
+- Commit the spike on `spike/bridge` (no push) → done: `905f276f`.
+- Next: design review → NineKey theme.
+
+---
+
+## 2026-12-16 — Session 1 (cont.): Design review + NineKey theme
+
+### Design file review (`docs/NineKey app design.html`)
+- It is a two-level self-unpacking bundle: 17 screens, each its own bundle (React + embedded fonts). To view: unpack both levels and render with headless Chrome at 390×844.
+- Screens: Splash, Empty library, Importing games, Import complete, Library, Search, Game details, Game settings sheet, Favourites (empty), Starting a game, Playing (portrait), Paused menu, Keypad editor, Playing (landscape), Game couldn't start, Remove game dialog, App settings.
+- Navigation: bottom nav bar (Library · Favourites · Settings), 80dp, pill indicator 64×32.
+- Key components: search pill (56dp, radius 28), "Continue playing" hero card (radius 32, 64dp Backlight play button, radius 24), 2-column game tile grid (radius 28), Import extended FAB (64dp, radius 20, Key colour), preset button group (Auto/Sharp/Smooth/Original), grouped list rows, switches, wavy progress bar while importing, D-pad + phone keypad + soft keys in game.
+
+**Design tokens**
+| Role | Value |
+| --- | --- |
+| Background | #0B1611 (Night) |
+| Surfaces (low → highest) | #132A21 · #173026 · #1E3B2E · #26473A |
+| Outline | #4E6B5C |
+| Text / muted text | #E6EEE7 / #A8B9AE |
+| Primary (Backlight) / on primary (Ink) | #C6F25E / #10221B; light #DDF79A |
+| Key (secondary container) / on Key | #2A4A3B / #D8EBD9 |
+| Paper (pixel art) | #F3F1E7 |
+| Error / error container / on error container | #FFB4AB / #5C1A16 / #FFDAD6 |
+- Fonts: Space Grotesk 500–700 for headlines (36/700 screen titles, 34 game title, 28 empty state, 22 card/sheet titles, 20/600 sections); Inter 400–700 for text (17/600 list rows, 16 body/buttons, 15, 13 captions, 12/600 caps overline). Press Start 2P only appears inside mock game art, not UI.
+- Corners: 12 · 16 · 20 (FAB) · 24 (icons, Play) · 28 (tiles, search) · 32 (hero) · 48 · pill.
+
+**Decisions (Rajkumar)**
+- Dark theme only for v1.
+- Fonts bundled in the APK (offline); OFL licences in `ninekey/src/main/assets/licenses/`.
+
+### NineKey theme built (`ninekey/.../ui/theme/`)
+- `Color.kt`: `NineKeyPalette` + `NineKeyDarkColorScheme` (all M3 roles mapped from the tokens above).
+- `Type.kt`: `SpaceGrotesk` and `Inter` variable fonts (`res/font/space_grotesk.ttf`, `res/font/inter.ttf`, from google/fonts), `NineKeyTypography`, `NineKeyOverline`.
+- `Shape.kt`: `NineKeyShapes` (8/12/16/20/24/28/32/48).
+- `Theme.kt`: `NineKeyTheme(dynamicColor = false)` → `MaterialExpressiveTheme` + `MotionScheme.expressive()`.
+- `ThemeShowcase.kt`: preview-only token sheet (`android preview render ":ninekey" --fqn=...ThemeShowcasePreview`).
+- Spike `LibraryScreen` now uses the theme ("Library" title, design wording for the empty state). Window background → #0B1611.
+- Verified: preview render matches the design; installed on phone R9ZY30X6A8H and looks right.
+- Note: bundled Inter is ~0.9 MB (variable, all weights); could be subset later.
+
+**Decisions (Rajkumar)**
+- Commit the theme on `spike/bridge` (no push).
+- Next build: the Library shell (bottom nav, Empty library + Library screens).
