@@ -50,6 +50,14 @@ object NineKeyIcons {
         filled = setOf(8),
     )
     val HomeAdd = icon("HomeAdd", "M4 11l8-7 8 7M6 9.5V20h5M18 9.5V13M15 18h6M18 15v6")
+
+    // Game settings sheet (design 07)
+    val Grid = icon("Grid", "M4 4h16v16H4zM4 10h16M4 16h16M10 4v16M16 4v16")
+    val Screen = icon("Screen", roundRect(3f, 6f, 18f, 12f, 2f))
+    val Phone = icon("Phone", roundRect(6f, 3f, 12f, 18f, 2f))
+    val Music = icon("Music", "M4 9h4l5-4v14l-5-4H4zM17 9l4 6M21 9l-4 6")
+    val Vibration = icon("Vibration", roundRect(8f, 4f, 8f, 16f, 2f), "M4 8v8M20 8v8")
+    val Undo = icon("Undo", "M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-3")
 }
 
 private fun circle(cx: Float, cy: Float, r: Float) =

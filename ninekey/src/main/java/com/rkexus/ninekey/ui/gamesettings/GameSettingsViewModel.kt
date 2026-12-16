@@ -1,0 +1,52 @@
+package com.rkexus.ninekey.ui.gamesettings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.rkexus.ninekey.bridge.GameSettings
+import com.rkexus.ninekey.bridge.NineKeyBridge
+import com.rkexus.ninekey.bridge.Preset
+import com.rkexus.ninekey.bridge.Scaling
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** Changes are saved as soon as they are made; Done only closes the sheet. */
+@HiltViewModel(assistedFactory = GameSettingsViewModel.Factory::class)
+class GameSettingsViewModel @AssistedInject constructor(
+    @Assisted private val key: String,
+    private val bridge: NineKeyBridge,
+) : ViewModel() {
+
+    @AssistedFactory
+    interface Factory {
+        fun create(key: String): GameSettingsViewModel
+    }
+
+    /** Null while loading, or if the game is gone. */
+    val settings: StateFlow<GameSettings?> = bridge.settings(key)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun applyPreset(preset: Preset) {
+        viewModelScope.launch { bridge.applyPreset(key, preset) }
+    }
+
+    fun setScaling(scaling: Scaling) {
+        viewModelScope.launch { bridge.changeSettings(key, scaling = scaling) }
+    }
+
+    fun setSmoothing(on: Boolean) {
+        viewModelScope.launch { bridge.changeSettings(key, smoothing = on) }
+    }
+
+    fun setVibration(on: Boolean) {
+        viewModelScope.launch { bridge.changeSettings(key, vibration = on) }
+    }
+
+    /** Back to the Auto preset. Vibration is not part of a preset and stays as it is. */
+    fun reset() = applyPreset(Preset.Auto)
+}

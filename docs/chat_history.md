@@ -190,3 +190,30 @@ A running log of every working session with Claude. Read this before starting a 
 - Game details shows real data (Gameloft SA · v1.1.1 · 240×320 · MIDP 2.0, 569 kB, imported 16 Dec 2026); heart toggles; menu opens.
 - Remove dialog opened and cancelled on Diamond Rush. Real removal tested on a throwaway copy of its folder: game, config and save folders deleted, library back to 1, page closed. "Keep saved progress" path not run separately.
 - Add to home screen shows the launcher's pin prompt (cancelled, nothing added). Shortcut intent simulated with `am start`: starts the game; a bad key ("../configs") is refused with a message.
+
+**Committed:** Game details `42ed4d14` (on `spike/bridge`, no push).
+
+## 2026-12-16 — Session 1 (cont.): Game settings sheet
+
+### Decided (Rajkumar)
+- Next after Game details: **Game settings sheet** (design 07).
+- **Smooth filter:** build the sheet now with Smooth = the core's basic smoothing (bilinear). Add MIT-licensed upscaling shaders (e.g. xBR by Hyllian) as the next task; xBRZ is GPL and clashes with Apache 2.0 + a paid Plus.
+- **Presets:** Sharp = biggest whole-number scale, no smoothing. Smooth = fit to screen + smoothing. Original = fit to screen, no smoothing (the core's default). Auto = Sharp if the whole-number picture is at least 80% of the fitted one, otherwise Smooth.
+- **Live preview:** a small pixel-art scene drawn by NineKey, rendered with the chosen settings; swap in real screenshots once the in-game overlay can take them.
+- **Hand changes:** show "Custom"; Reset goes back to Auto.
+
+### Built
+- Bridge: `GameSettings`, `Preset`, `Scaling`; `settings(key)` flow, `applyPreset`, `changeSettings`. Settings live in the core's own `config.json` (scale type/ratio, filter, key-press vibration); NineKey's DB (v2, migration adds `preset`) only remembers which preset was picked. The preset shown is worked out from the config, so changes made elsewhere show as Custom (or the preset they match).
+- A game with no settings yet gets Auto on first Play, so the core's old first-launch settings screen no longer appears (plan: "it launches with the Auto preset").
+- Sheet: title + close, live preview, connected preset button group, Screen filter and Scaling pickers (in-sheet pages), Phone skin and Music greyed out "Coming soon", Vibration switch, Reset + Done. Changes save immediately; Done just closes.
+- Details page: settings button and Preset stat open the sheet; Preset stat shows the current preset.
+
+### Verified on phone R9ZY30X6A8H (720×1600)
+- DB upgraded in place; favourites and last played kept.
+- Diamond Rush's existing settings read as Original. Smooth, Auto (→ Sharp 3×), Scaling → Original size (→ Custom), Vibration and Reset all wrote the expected values to config.json.
+- Game ran at exactly 3× (720×960) with Auto; no crashes.
+- First-launch Auto: tested on a throwaway copy of the installed game with no settings folder. Found and fixed a bug (folder not created → core's old screen opened); after the fix it went straight into the game at 3×. Copy removed through NineKey's Remove.
+- Diamond Rush's original config.json restored byte-for-byte after testing.
+
+### Known limits
+- Whole-number scale is worked out for the phone's portrait screen (landscape for wide games); rotating a portrait game may not fit. To revisit with the in-game overlay.

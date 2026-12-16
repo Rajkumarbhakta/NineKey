@@ -29,7 +29,7 @@ interface NineKeyBridge {
 
     suspend fun setFavourite(game: Game, favourite: Boolean)
 
-    /** Starts the game. The first launch of a game opens the core's settings screen. */
+    /** Starts the game. A game with no settings yet gets the Auto preset first. */
     suspend fun launch(game: Game)
 
     /** Starts the game with this key, if it is installed (used by home-screen shortcuts). */
@@ -37,6 +37,23 @@ interface NineKeyBridge {
 
     /** File, profile and screen facts for one game; null if it is no longer installed. */
     suspend fun details(key: String): GameDetails?
+
+    /** The game's settings; emits again whenever they change. Null if it is no longer installed. */
+    fun settings(key: String): Flow<GameSettings?>
+
+    /** Applies a preset (not [Preset.Custom]) to the game's picture settings. */
+    suspend fun applyPreset(key: String, preset: Preset)
+
+    /**
+     * Changes single settings; null leaves a setting as it is. Changing scaling or smoothing by
+     * hand makes the preset [Preset.Custom] unless the result still matches the current preset.
+     */
+    suspend fun changeSettings(
+        key: String,
+        scaling: Scaling? = null,
+        smoothing: Boolean? = null,
+        vibration: Boolean? = null,
+    )
 
     /**
      * Removes the game from NineKey: its installed files, settings and NineKey data, and its

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.rkexus.ninekey.bridge.Game
 import com.rkexus.ninekey.bridge.GameDetails
 import com.rkexus.ninekey.bridge.NineKeyBridge
+import com.rkexus.ninekey.bridge.Preset
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -43,12 +45,18 @@ class GameDetailsViewModel @AssistedInject constructor(
         if (game == null) GameDetailsUiState.Gone else GameDetailsUiState.Content(game, facts)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GameDetailsUiState.Loading)
 
+    /** The game's current preset, for the Preset stat; null while loading. */
+    val preset: StateFlow<Preset?> = bridge.settings(key).map { it?.preset }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     private val _messages = MutableStateFlow<String?>(null)
     /** One-off messages for the snackbar; call [messageShown] after showing. */
     val messages: StateFlow<String?> = _messages.asStateFlow()
 
     init {
-        viewModelScope.launch { details.value = bridge.details(key) }
+        // Re-read the facts when the settings change: the first launch creates the settings
+        // file, which is where the screen size comes from.
+        viewModelScope.launch { bridge.settings(key).collect { details.value = bridge.details(key) } }
     }
 
     fun play(game: Game) {

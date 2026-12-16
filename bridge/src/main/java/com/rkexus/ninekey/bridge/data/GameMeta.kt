@@ -13,4 +13,6 @@ internal data class GameMeta(
     val lastPlayedAt: Long? = null,
     /** Total time played. Not tracked yet (needs a signal from the game process). */
     val playTimeMs: Long = 0,
+    /** The [com.rkexus.ninekey.bridge.Preset] name the user picked, or null if never picked. */
+    val preset: String? = null,
 )

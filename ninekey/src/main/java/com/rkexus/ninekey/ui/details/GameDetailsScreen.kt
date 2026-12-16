@@ -49,6 +49,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.bridge.Game
 import com.rkexus.ninekey.bridge.GameDetails
+import com.rkexus.ninekey.bridge.Preset
+import com.rkexus.ninekey.ui.gamesettings.GameSettingsSheet
 import com.rkexus.ninekey.ui.components.GameArt
 import com.rkexus.ninekey.ui.components.LocalAppActions
 import com.rkexus.ninekey.ui.components.LocalSnackbarHostState
@@ -67,6 +69,8 @@ fun GameDetailsScreen(
     ),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val preset by viewModel.preset.collectAsStateWithLifecycle()
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     val message by viewModel.messages.collectAsStateWithLifecycle()
     val snackbar = LocalSnackbarHostState.current
     LaunchedEffect(message) {
@@ -80,14 +84,19 @@ fun GameDetailsScreen(
             GameDetailsContent(
                 game = s.game,
                 details = s.details,
+                preset = preset,
                 onBack = onBack,
                 onPlay = { viewModel.play(s.game) },
+                onOpenSettings = { showSettings = true },
                 onToggleFavourite = { viewModel.toggleFavourite(s.game) },
                 onAddToHomeScreen = { viewModel.addToHomeScreen(s.game, actions.gameShortcutIntent(s.game.key)) },
                 onRemove = { keepSaves ->
                     viewModel.remove(s.game, keepSaves)
                 },
             )
+            if (showSettings) {
+                GameSettingsSheet(key = key, title = s.game.title, onDismiss = { showSettings = false })
+            }
         }
     }
 }
@@ -96,8 +105,10 @@ fun GameDetailsScreen(
 fun GameDetailsContent(
     game: Game,
     details: GameDetails?,
+    preset: Preset?,
     onBack: () -> Unit,
     onPlay: () -> Unit,
+    onOpenSettings: () -> Unit,
     onToggleFavourite: () -> Unit,
     onAddToHomeScreen: () -> Unit,
     onRemove: (keepSaves: Boolean) -> Unit,
@@ -130,8 +141,8 @@ fun GameDetailsContent(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
-        PlayRow(onPlay, Modifier.padding(top = 24.dp))
-        StatsRow(game, Modifier.padding(top = 16.dp))
+        PlayRow(onPlay, onOpenSettings, Modifier.padding(top = 24.dp))
+        StatsRow(game, preset, onOpenSettings, Modifier.padding(top = 16.dp))
         InfoCard(details, Modifier.padding(top = 16.dp, bottom = 24.dp))
     }
     if (confirmRemove) {
@@ -189,9 +200,9 @@ private fun TopActions(
     }
 }
 
-/** The hero action: a big Backlight Play pill, with the (not yet built) game settings beside it. */
+/** The hero action: a big Backlight Play pill, with the game settings beside it. */
 @Composable
-private fun PlayRow(onPlay: () -> Unit, modifier: Modifier = Modifier) {
+private fun PlayRow(onPlay: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().height(72.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
             onClick = onPlay,
@@ -202,15 +213,15 @@ private fun PlayRow(onPlay: () -> Unit, modifier: Modifier = Modifier) {
             Spacer(Modifier.size(12.dp))
             Text("Play", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
         }
-        // Per-game settings sheet: coming soon (disabled placeholder, Rajkumar's call).
         Surface(
+            onClick = onOpenSettings,
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.size(72.dp).alpha(DISABLED_ALPHA),
+            modifier = Modifier.size(72.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(NineKeyIcons.Filter, contentDescription = "Game settings, coming soon", modifier = Modifier.size(28.dp))
+                Icon(NineKeyIcons.Filter, contentDescription = "Game settings", modifier = Modifier.size(28.dp))
             }
         }
     }
@@ -218,20 +229,29 @@ private fun PlayRow(onPlay: () -> Unit, modifier: Modifier = Modifier) {
 
 /** Time played stays hidden until it can be measured precisely. */
 @Composable
-private fun StatsRow(game: Game, modifier: Modifier = Modifier) {
+private fun StatsRow(game: Game, preset: Preset?, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Stat(game.lastPlayedAt?.let(::relativeTime) ?: "Not yet", "Last played", Modifier.weight(1f))
-        Stat("Soon", "Preset", Modifier.weight(1f).alpha(DISABLED_ALPHA))
+        Stat(preset?.name ?: "…", "Preset", Modifier.weight(1f), onClick = onOpenSettings)
     }
 }
 
 @Composable
-private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(value, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+private fun Stat(value: String, label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    val shape = RoundedCornerShape(20.dp)
+    val color = MaterialTheme.colorScheme.surfaceContainer
+    if (onClick != null) {
+        Surface(onClick = onClick, shape = shape, color = color, modifier = modifier) { StatText(value, label) }
+    } else {
+        Surface(shape = shape, color = color, modifier = modifier) { StatText(value, label) }
+    }
+}
+
+@Composable
+private fun StatText(value: String, label: String) {
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(value, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

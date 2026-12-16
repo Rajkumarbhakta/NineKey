@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.rkexus.ninekey.bridge.CoreBridge
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.bridge.data.GameMetaDao
+import com.rkexus.ninekey.bridge.data.MIGRATION_1_2
 import com.rkexus.ninekey.bridge.data.NineKeyDatabase
 import dagger.Binds
 import dagger.Module
@@ -25,7 +26,9 @@ internal abstract class BridgeModule {
         @Provides
         @Singleton
         fun provideDatabase(@ApplicationContext context: Context): NineKeyDatabase =
-            Room.databaseBuilder(context, NineKeyDatabase::class.java, "ninekey.db").build()
+            Room.databaseBuilder(context, NineKeyDatabase::class.java, "ninekey.db")
+                .addMigrations(MIGRATION_1_2)
+                .build()
 
         @Provides
         fun provideGameMetaDao(db: NineKeyDatabase): GameMetaDao = db.gameMetaDao()

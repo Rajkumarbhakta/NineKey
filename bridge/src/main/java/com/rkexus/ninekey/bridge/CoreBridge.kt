@@ -1,13 +1,19 @@
 package com.rkexus.ninekey.bridge
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Point
 import android.graphics.Rect
+import android.hardware.display.DisplayManager
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
+import android.view.Display
+import android.view.WindowManager
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -18,6 +24,7 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
 import com.rkexus.ninekey.bridge.data.GameMeta
 import com.rkexus.ninekey.bridge.data.GameMetaDao
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -28,14 +35,18 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 import ru.playsoftware.j2meloader.applist.AppItem
 import ru.playsoftware.j2meloader.applist.AppListModel
 import ru.playsoftware.j2meloader.config.Config
+import ru.playsoftware.j2meloader.config.ProfileModel
 import ru.playsoftware.j2meloader.config.ProfilesManager
+import ru.playsoftware.j2meloader.util.Constants
 import ru.playsoftware.j2meloader.util.FileUtils
 import ru.woesss.j2me.installer.BatchInstallerDialog
 import ru.woesss.j2me.installer.InstallerDialog
@@ -49,6 +60,7 @@ import ru.woesss.j2me.jar.Descriptor
  */
 @Singleton
 internal class CoreBridge @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val metaDao: GameMetaDao,
 ) : NineKeyBridge {
 
@@ -125,6 +137,11 @@ internal class CoreBridge @Inject constructor(
     override suspend fun launch(game: Game) {
         val activity = host.value ?: return
         metaDao.insertIfMissing(GameMeta(gameKey = game.key))
+        // A game without settings would open the core's first-launch settings screen; NineKey
+        // starts it with the Auto preset instead (plan: "it launches with the Auto preset").
+        if (withContext(Dispatchers.IO) { ProfilesManager.loadConfig(configDir(game.key)) == null }) {
+            applyPreset(game.key, Preset.Auto)
+        }
         metaDao.updateLastPlayed(game.key, System.currentTimeMillis())
         Config.startApp(activity, game.title, Config.getAppDir() + game.key, false)
     }
@@ -149,7 +166,7 @@ internal class CoreBridge @Inject constructor(
         if (!dir.isDirectory) return@withContext null
         val attrs = runCatching { Descriptor(File(dir, Config.MIDLET_MANIFEST_FILE), false).attrs }
             .getOrNull().orEmpty()
-        val profile = ProfilesManager.loadConfig(File(Config.getConfigsDir(), key))
+        val profile = ProfilesManager.loadConfig(configDir(key))
         GameDetails(
             sizeBytes = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() },
             importedAt = File(dir, Config.MIDLET_DEX_FILE).takeIf { it.exists() }?.lastModified(),
@@ -159,12 +176,137 @@ internal class CoreBridge @Inject constructor(
         )
     }
 
+    /** Bumped after every settings write, so [settings] flows re-read the config file. */
+    private val settingsWrites = MutableStateFlow(0)
+
+    override fun settings(key: String): Flow<GameSettings?> =
+        combine(settingsWrites, metaDao.observe(key)) { _, meta -> meta }
+            .mapLatest { meta ->
+                withContext(Dispatchers.IO) {
+                    if (!appDir(key).isDirectory) return@withContext null
+                    val stored = meta?.preset?.let { name -> Preset.entries.firstOrNull { it.name == name } }
+                    readSettings(key, stored)
+                }
+            }
+            .distinctUntilChanged()
+
+    override suspend fun applyPreset(key: String, preset: Preset) {
+        require(preset != Preset.Custom) { "Custom is not a preset to apply" }
+        val saved = withContext(Dispatchers.IO) {
+            val profile = loadOrCreateProfile(key) ?: return@withContext false
+            profile.applyLook(lookFor(preset, profile))
+            ProfilesManager.saveConfig(profile)
+        }
+        if (!saved) return
+        metaDao.insertIfMissing(GameMeta(gameKey = key))
+        metaDao.updatePreset(key, preset.name)
+        settingsWrites.value++
+    }
+
+    override suspend fun changeSettings(key: String, scaling: Scaling?, smoothing: Boolean?, vibration: Boolean?) {
+        withContext(Dispatchers.IO) {
+            val profile = loadOrCreateProfile(key) ?: return@withContext
+            if (scaling != null || smoothing != null) {
+                val current = profile.look()
+                profile.applyLook(
+                    Look.of(scaling ?: current.scaling, smoothing ?: current.smoothing, screenFit(profile)),
+                )
+            }
+            vibration?.let { profile.vkFeedback = it }
+            ProfilesManager.saveConfig(profile)
+        }
+        // The stored preset stays: readSettings shows Custom while the picture no longer matches it.
+        settingsWrites.value++
+    }
+
+    private fun readSettings(key: String, stored: Preset?): GameSettings {
+        val existing = ProfilesManager.loadConfig(configDir(key))
+        val profile = existing ?: newProfile(key)
+        val fit = screenFit(profile)
+        val look = profile.look()
+        val preset = when {
+            // No settings yet: the first launch applies Auto.
+            existing == null -> Preset.Auto
+            stored != null && stored != Preset.Custom && look == lookFor(stored, profile) -> stored
+            else -> listOf(Preset.Sharp, Preset.Smooth, Preset.Original)
+                .firstOrNull { look == lookFor(it, profile) } ?: Preset.Custom
+        }
+        val shown = if (existing == null) lookFor(Preset.Auto, profile) else look
+        return GameSettings(
+            preset = preset,
+            scaling = shown.scaling,
+            smoothing = shown.smoothing,
+            vibration = profile.vkFeedback,
+            wholeScale = fit.wholeScale,
+            fitScale = fit.fitScale,
+            autoPicks = fit.autoPicks,
+        )
+    }
+
+    /** The picture settings a preset stands for, for this game on this phone. */
+    private fun lookFor(preset: Preset, profile: ProfileModel): Look {
+        val fit = screenFit(profile)
+        return when (if (preset == Preset.Auto) fit.autoPicks else preset) {
+            Preset.Sharp -> Look.of(Scaling.WholeNumber, smoothing = false, fit)
+            Preset.Smooth -> Look.of(Scaling.Fit, smoothing = true, fit)
+            else -> Look.of(Scaling.Fit, smoothing = false, fit)
+        }
+    }
+
+    /** How the game's screen fits this phone's screen, in the orientation the game is shaped for. */
+    private fun screenFit(profile: ProfileModel): ScreenFit {
+        val (short, long) = displaySizePx()
+        val w = profile.screenWidth.takeIf { it > 0 } ?: DEFAULT_WIDTH
+        val h = profile.screenHeight.takeIf { it > 0 } ?: DEFAULT_HEIGHT
+        val (dw, dh) = if (w > h) long to short else short to long
+        val fit = minOf(dw.toFloat() / w, dh.toFloat() / h)
+        val whole = fit.toInt().coerceAtLeast(1)
+        // "Fills most of the screen": the whole-number picture is at least 80% of the fitted one.
+        val autoPicks = if (whole / fit >= AUTO_SHARP_MIN_FILL) Preset.Sharp else Preset.Smooth
+        return ScreenFit(whole, fit, autoPicks)
+    }
+
+    /** The phone's full screen size in pixels as (short side, long side). */
+    private fun displaySizePx(): Pair<Int, Int> {
+        val (w, h) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = (host.value ?: context).getSystemService(WindowManager::class.java)
+                .maximumWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } else {
+            val size = Point()
+            @Suppress("DEPRECATION")
+            context.getSystemService(DisplayManager::class.java)
+                .getDisplay(Display.DEFAULT_DISPLAY).getRealSize(size)
+            size.x to size.y
+        }
+        return minOf(w, h) to maxOf(w, h)
+    }
+
+    /** The game's config, created the way the core's first-launch screen would if it is missing. */
+    private fun loadOrCreateProfile(key: String): ProfileModel? {
+        if (!appDir(key).isDirectory) return null
+        return ProfilesManager.loadConfig(configDir(key)) ?: newProfile(key)
+    }
+
+    /** Same as the core's ConfigActivity.loadConfig for a new game: the default profile, if set. */
+    private fun newProfile(key: String): ProfileModel {
+        val dir = configDir(key).apply { mkdirs() }
+        val defaultProfile = context
+            .getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
+            .getString(Constants.PREF_DEFAULT_PROFILE, null)
+        if (defaultProfile != null) {
+            FileUtils.copyFiles(File(Config.getProfilesDir(), defaultProfile), dir, null)
+            ProfilesManager.loadConfig(dir)?.let { return it }
+        }
+        return ProfileModel(dir)
+    }
+
     override suspend fun remove(game: Game, keepSaves: Boolean) {
         val app = latestApps.firstOrNull { it.path == game.key }
         withContext(Dispatchers.IO) {
             // Same as the core's AppUtils.deleteApp, but the save folder is optional.
             FileUtils.deleteDirectory(appDir(game.key))
-            FileUtils.deleteDirectory(File(Config.getConfigsDir(), game.key))
+            FileUtils.deleteDirectory(configDir(game.key))
             if (!keepSaves) FileUtils.deleteDirectory(File(Config.getDataDir(), game.key))
         }
         metaDao.delete(game.key)
@@ -190,6 +332,8 @@ internal class CoreBridge @Inject constructor(
 
     private fun appDir(key: String) = File(Config.getAppDir(), key)
 
+    private fun configDir(key: String) = File(Config.getConfigsDir(), key)
+
     private fun observeCoreApps(activity: FragmentActivity): Flow<List<AppItem>> = callbackFlow {
         val model = ViewModelProvider(activity)[AppListModel::class.java]
         val observer = Observer<List<AppItem>> { trySend(it) }
@@ -199,6 +343,46 @@ internal class CoreBridge @Inject constructor(
 
     private companion object {
         val GAME_EXTENSIONS = setOf("jar", "jad", "kjx")
+
+        /** The core's screen size for a game with no settings. */
+        const val DEFAULT_WIDTH = 240
+        const val DEFAULT_HEIGHT = 320
+
+        const val AUTO_SHARP_MIN_FILL = 0.8f
+    }
+}
+
+private data class ScreenFit(val wholeScale: Int, val fitScale: Float, val autoPicks: Preset)
+
+/**
+ * The picture part of a game's settings: what presets set. [wholeScale] only counts for
+ * [Scaling.WholeNumber] (0 otherwise), so two looks compare equal when they show the same.
+ */
+private data class Look(val scaling: Scaling, val smoothing: Boolean, val wholeScale: Int) {
+    companion object {
+        fun of(scaling: Scaling, smoothing: Boolean, fit: ScreenFit) =
+            Look(scaling, smoothing, if (scaling == Scaling.WholeNumber) fit.wholeScale else 0)
+    }
+}
+
+// The core's scale types: 0 = no scaling (times screenScaleRatio %), 1 = fit, 2 = stretch.
+private fun ProfileModel.look(): Look {
+    val scaling = when (screenScaleType) {
+        2 -> Scaling.Stretch
+        0 -> if (screenScaleRatio > 100) Scaling.WholeNumber else Scaling.OriginalSize
+        else -> Scaling.Fit
+    }
+    val whole = if (scaling == Scaling.WholeNumber) screenScaleRatio / 100 else 0
+    return Look(scaling, screenFilter, whole)
+}
+
+private fun ProfileModel.applyLook(look: Look) {
+    screenFilter = look.smoothing
+    when (look.scaling) {
+        Scaling.Fit -> { screenScaleType = 1; screenScaleRatio = 100 }
+        Scaling.Stretch -> { screenScaleType = 2; screenScaleRatio = 100 }
+        Scaling.OriginalSize -> { screenScaleType = 0; screenScaleRatio = 100 }
+        Scaling.WholeNumber -> { screenScaleType = 0; screenScaleRatio = look.wholeScale * 100 }
     }
 }
 

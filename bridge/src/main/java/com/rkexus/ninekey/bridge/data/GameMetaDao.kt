@@ -20,6 +20,15 @@ internal interface GameMetaDao {
     @Query("UPDATE game_meta SET lastPlayedAt = :at WHERE gameKey = :key")
     suspend fun updateLastPlayed(key: String, at: Long)
 
+    @Query("SELECT * FROM game_meta WHERE gameKey = :key")
+    fun observe(key: String): Flow<GameMeta?>
+
+    @Query("SELECT * FROM game_meta WHERE gameKey = :key")
+    suspend fun get(key: String): GameMeta?
+
+    @Query("UPDATE game_meta SET preset = :preset WHERE gameKey = :key")
+    suspend fun updatePreset(key: String, preset: String?)
+
     @Query("DELETE FROM game_meta WHERE gameKey = :key")
     suspend fun delete(key: String)
 }

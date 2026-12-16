@@ -1,0 +1,442 @@
+package com.rkexus.ninekey.ui.gamesettings
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rkexus.ninekey.bridge.GameSettings
+import com.rkexus.ninekey.bridge.Preset
+import com.rkexus.ninekey.bridge.Scaling
+import com.rkexus.ninekey.ui.icons.NineKeyIcons
+import com.rkexus.ninekey.ui.theme.NineKeyOverline
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+/** Design 07: one game's settings in a bottom sheet. Changes save as they are made. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GameSettingsSheet(
+    key: String,
+    title: String,
+    onDismiss: () -> Unit,
+    viewModel: GameSettingsViewModel = hiltViewModel<GameSettingsViewModel, GameSettingsViewModel.Factory>(
+        key = "settings:$key",
+        creationCallback = { it.create(key) },
+    ),
+) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val close: () -> Unit = {
+        scope.launch { sheetState.hide() }.invokeOnCompletion { if (!sheetState.isVisible) onDismiss() }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        val s = settings
+        if (s == null) {
+            Spacer(Modifier.height(400.dp))
+        } else {
+            GameSettingsContent(
+                title = title,
+                settings = s,
+                onClose = close,
+                onPreset = viewModel::applyPreset,
+                onScaling = viewModel::setScaling,
+                onSmoothing = viewModel::setSmoothing,
+                onVibration = viewModel::setVibration,
+                onReset = viewModel::reset,
+            )
+        }
+    }
+}
+
+private enum class Page { Main, Filter, Scaling }
+
+@Composable
+fun GameSettingsContent(
+    title: String,
+    settings: GameSettings,
+    onClose: () -> Unit,
+    onPreset: (Preset) -> Unit,
+    onScaling: (Scaling) -> Unit,
+    onSmoothing: (Boolean) -> Unit,
+    onVibration: (Boolean) -> Unit,
+    onReset: () -> Unit,
+) {
+    var page by rememberSaveable { mutableStateOf(Page.Main) }
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = {
+            val forward = targetState != Page.Main
+            (slideInHorizontally { if (forward) it / 4 else -it / 4 } + fadeIn()) togetherWith
+                (slideOutHorizontally { if (forward) -it / 4 else it / 4 } + fadeOut())
+        },
+        label = "settings page",
+    ) { current ->
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            when (current) {
+                Page.Main -> MainPage(
+                    title, settings, onClose, onPreset,
+                    onOpenFilter = { page = Page.Filter },
+                    onOpenScaling = { page = Page.Scaling },
+                    onVibration = onVibration,
+                    onReset = onReset,
+                )
+                Page.Filter -> ChoicePage(
+                    title = "Screen filter",
+                    options = listOf(
+                        Choice("None", "Crisp, square pixels") to false,
+                        Choice("Smoothing", "Softens the edges of the pixels") to true,
+                    ),
+                    selected = settings.smoothing,
+                    footnote = "Sharper upscaling filters are on the way.",
+                    onBack = { page = Page.Main },
+                    onSelect = { onSmoothing(it); page = Page.Main },
+                )
+                Page.Scaling -> ChoicePage(
+                    title = "Scaling",
+                    options = listOf(
+                        Choice("Fit to screen", "As big as fits, keeping the shape") to Scaling.Fit,
+                        Choice(
+                            "Whole-number scale (${settings.wholeScale}×)",
+                            "Every pixel the same size; may leave thin borders",
+                        ) to Scaling.WholeNumber,
+                        Choice("Stretch to fill", "Fills the screen; the picture may look squashed") to Scaling.Stretch,
+                        Choice("Original size", "The game’s own pixels, no scaling") to Scaling.OriginalSize,
+                    ),
+                    selected = settings.scaling,
+                    onBack = { page = Page.Main },
+                    onSelect = { onScaling(it); page = Page.Main },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainPage(
+    title: String,
+    settings: GameSettings,
+    onClose: () -> Unit,
+    onPreset: (Preset) -> Unit,
+    onOpenFilter: () -> Unit,
+    onOpenScaling: () -> Unit,
+    onVibration: (Boolean) -> Unit,
+    onReset: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "$title settings",
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp),
+            maxLines = 2,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onClose) { Icon(NineKeyIcons.Close, contentDescription = "Close") }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        LivePreview(settings, Modifier.width(105.dp).height(140.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Live preview".uppercase(), style = NineKeyOverline, color = MaterialTheme.colorScheme.primary)
+            Text(
+                presetDescription(settings),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    PresetGroup(settings.preset, onPreset)
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(vertical = 4.dp)) {
+            SettingRow(NineKeyIcons.Grid, "Screen filter", if (settings.smoothing) "Smoothing" else "None", onClick = onOpenFilter)
+            SettingRow(NineKeyIcons.Screen, "Scaling", scalingLabel(settings), onClick = onOpenScaling)
+            SettingRow(NineKeyIcons.Phone, "Phone skin", "Coming soon", onClick = null)
+            SettingRow(NineKeyIcons.Music, "Music", "Coming soon", onClick = null)
+            VibrationRow(settings.vibration, onVibration)
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onReset, modifier = Modifier.height(56.dp)) {
+            Icon(NineKeyIcons.Undo, contentDescription = null, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Reset", style = MaterialTheme.typography.labelLarge)
+        }
+        Spacer(Modifier.weight(1f))
+        Button(onClick = onClose, shape = CircleShape, modifier = Modifier.width(150.dp).height(56.dp)) {
+            Text("Done", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+private fun presetDescription(s: GameSettings): String = when (s.preset) {
+    Preset.Auto -> if (s.autoPicks == Preset.Sharp) {
+        "Auto picks Sharp for this game on this phone: crisp pixels at ${s.wholeScale}×."
+    } else {
+        "Auto picks Smooth for this game on this phone: it fills the screen with soft edges."
+    }
+    Preset.Sharp -> "Sharp shows crisp pixels at ${s.wholeScale}×. There may be thin borders."
+    Preset.Smooth -> "Smooth fills the screen and softens the edges of the pixels."
+    Preset.Original -> "Original fills the screen with the game’s own pixels, no smoothing."
+    Preset.Custom -> "Your own mix of settings. Pick a preset or Reset to go back to Auto."
+}
+
+private fun scalingLabel(s: GameSettings): String = when (s.scaling) {
+    Scaling.Fit -> "Fit to screen"
+    Scaling.WholeNumber -> "Whole-number scale (${s.wholeScale}×)"
+    Scaling.Stretch -> "Stretch to fill"
+    Scaling.OriginalSize -> "Original size"
+}
+
+/**
+ * The sample art drawn the way the game will be: its size on the phone's screen relative to a
+ * fitted picture, and sharp or smoothed pixels.
+ */
+@Composable
+private fun LivePreview(settings: GameSettings, modifier: Modifier = Modifier) {
+    val art = remember { previewArt() }
+    val fraction = when (settings.scaling) {
+        Scaling.Fit, Scaling.Stretch -> 1f
+        Scaling.WholeNumber -> (settings.wholeScale / settings.fitScale).coerceAtMost(1f)
+        Scaling.OriginalSize -> (1f / settings.fitScale).coerceAtMost(1f)
+    }
+    val scale by animateFloatAsState(fraction, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "preview scale")
+    val quality = if (settings.smoothing) FilterQuality.Low else FilterQuality.None
+    Box(modifier.clip(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            drawRect(PreviewBackground)
+            drawArt(art, scale, quality)
+        }
+    }
+}
+
+private fun DrawScope.drawArt(art: ImageBitmap, fraction: Float, quality: FilterQuality) {
+    val w = (size.width * fraction).roundToInt()
+    val h = (size.height * fraction).roundToInt()
+    drawImage(
+        art,
+        dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), 0),
+        dstSize = IntSize(w, h),
+        filterQuality = quality,
+    )
+}
+
+private val PreviewBackground = Color(0xFF05100B)
+
+/** Design 07: a connected button group; the chosen preset grows and gets a tick. */
+@Composable
+private fun PresetGroup(selected: Preset, onSelect: (Preset) -> Unit) {
+    val presets = listOf(Preset.Auto, Preset.Sharp, Preset.Smooth, Preset.Original)
+    Row(
+        Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        presets.forEachIndexed { i, preset ->
+            val checked = preset == selected
+            val weight by animateFloatAsState(if (checked) 1.3f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "weight")
+            ToggleButton(
+                checked = checked,
+                onCheckedChange = { onSelect(preset) },
+                shapes = when (i) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    presets.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    checkedContainerColor = MaterialTheme.colorScheme.primary,
+                    checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                modifier = Modifier.weight(weight).height(48.dp).semantics { role = Role.RadioButton },
+            ) {
+                if (checked) {
+                    Icon(NineKeyIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    preset.name,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (checked) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** A row in the settings card; [onClick] null shows it greyed out (not built yet). */
+@Composable
+private fun SettingRow(icon: ImageVector, title: String, value: String, onClick: (() -> Unit)?) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier.alpha(DISABLED_ALPHA))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (onClick != null) {
+            Icon(NineKeyIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun VibrationRow(on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(NineKeyIcons.Vibration, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Vibration", style = MaterialTheme.typography.bodyLarge)
+            Text("Short buzz on key press", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(
+            checked = on,
+            onCheckedChange = null,
+            // The default tick colour matches the dark thumb; the design draws it in Backlight.
+            colors = SwitchDefaults.colors(checkedIconColor = MaterialTheme.colorScheme.primary),
+            thumbContent = if (on) {
+                { Icon(NineKeyIcons.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+            } else {
+                null
+            },
+        )
+    }
+}
+
+private data class Choice(val title: String, val subtitle: String)
+
+@Composable
+private fun <T> ChoicePage(
+    title: String,
+    options: List<Pair<Choice, T>>,
+    selected: T,
+    onBack: () -> Unit,
+    onSelect: (T) -> Unit,
+    footnote: String? = null,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(NineKeyIcons.Back, contentDescription = "Back to settings") }
+        Spacer(Modifier.width(4.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp))
+    }
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(vertical = 4.dp).selectableGroup()) {
+            options.forEach { (choice, value) ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .selectable(selected = value == selected, role = Role.RadioButton, onClick = { onSelect(value) })
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    RadioButton(selected = value == selected, onClick = null)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(choice.title, style = MaterialTheme.typography.bodyLarge)
+                        Text(choice.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+    footnote?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+    }
+}
+
+private const val DISABLED_ALPHA = 0.38f
