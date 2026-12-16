@@ -11,7 +11,7 @@ internal data class GameMeta(
     val favourite: Boolean = false,
     /** Epoch millis of the last launch, or null if never launched from NineKey. */
     val lastPlayedAt: Long? = null,
-    /** Total time played. Not tracked yet (needs a signal from the game process). */
+    /** Total time played, measured in the game process while the game is on screen and not paused. */
     val playTimeMs: Long = 0,
     /** The [com.rkexus.ninekey.bridge.Preset] name the user picked, or null if never picked. */
     val preset: String? = null,

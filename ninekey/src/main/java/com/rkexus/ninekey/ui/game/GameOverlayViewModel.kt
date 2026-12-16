@@ -1,0 +1,42 @@
+package com.rkexus.ninekey.ui.game
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.rkexus.ninekey.bridge.Filter
+import com.rkexus.ninekey.bridge.GameSettings
+import com.rkexus.ninekey.bridge.NineKeyBridge
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** The Paused sheet's Smooth switch: the game's screen filter, saved like any settings change. */
+@HiltViewModel(assistedFactory = GameOverlayViewModel.Factory::class)
+class GameOverlayViewModel @AssistedInject constructor(
+    @Assisted private val key: String,
+    private val bridge: NineKeyBridge,
+) : ViewModel() {
+
+    @AssistedFactory
+    interface Factory {
+        fun create(key: String): GameOverlayViewModel
+    }
+
+    val settings: StateFlow<GameSettings?> = bridge.settings(key)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Smooth on = xBR (basic smoothing where xBR can't run); off = crisp pixels. Applied on Resume. */
+    fun setSmooth(on: Boolean) {
+        val xbr = settings.value?.xbrAvailable ?: false
+        val filter = when {
+            !on -> Filter.None
+            xbr -> Filter.Xbr
+            else -> Filter.Smoothing
+        }
+        viewModelScope.launch { bridge.changeSettings(key, filter = filter) }
+    }
+}

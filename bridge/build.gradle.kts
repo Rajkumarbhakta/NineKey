@@ -24,7 +24,11 @@ android {
 
 dependencies {
     implementation(project(":app"))
+    // The core's screenshot API returns an RxJava Single; the core brings RxJava at runtime.
+    compileOnly("io.reactivex.rxjava2:rxjava:2.2.9")
     implementation("androidx.fragment:fragment-ktx:1.9.1")
+    // BridgeGameActivity extends the core's MicroActivity, an AppCompatActivity.
+    implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 

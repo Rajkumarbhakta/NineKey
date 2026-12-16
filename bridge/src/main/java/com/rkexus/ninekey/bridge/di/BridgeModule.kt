@@ -28,6 +28,8 @@ internal abstract class BridgeModule {
         fun provideDatabase(@ApplicationContext context: Context): NineKeyDatabase =
             Room.databaseBuilder(context, NineKeyDatabase::class.java, "ninekey.db")
                 .addMigrations(MIGRATION_1_2)
+                // The game process writes play time; the library process must see it.
+                .enableMultiInstanceInvalidation()
                 .build()
 
         @Provides

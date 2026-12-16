@@ -24,6 +24,10 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
 import com.rkexus.ninekey.bridge.data.GameMeta
 import com.rkexus.ninekey.bridge.data.GameMetaDao
+import com.rkexus.ninekey.bridge.game.BridgeGameActivity
+import com.rkexus.ninekey.bridge.game.CoreGameSession
+import com.rkexus.ninekey.bridge.game.GameActivityClass
+import com.rkexus.ninekey.bridge.game.GameSession
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -63,6 +67,7 @@ import ru.woesss.j2me.jar.Descriptor
 internal class CoreBridge @Inject constructor(
     @ApplicationContext private val context: Context,
     private val metaDao: GameMetaDao,
+    @GameActivityClass private val gameActivity: Class<out BridgeGameActivity>,
 ) : NineKeyBridge {
 
     private val host = MutableStateFlow<FragmentActivity?>(null)
@@ -146,8 +151,16 @@ internal class CoreBridge @Inject constructor(
             applyPreset(game.key, Preset.Auto)
         }
         metaDao.updateLastPlayed(game.key, System.currentTimeMillis())
-        Config.startApp(activity, game.title, Config.getAppDir() + game.key, false)
+        // What the core's Config.startApp does, but in NineKey's game screen (with the overlay).
+        val intent = Intent(Intent.ACTION_DEFAULT, Uri.parse(Config.getAppDir() + game.key), activity, gameActivity)
+            .putExtra(Constants.KEY_MIDLET_NAME, game.title)
+            .putExtra(CoreGameSession.EXTRA_GAME_KEY, game.key)
+            .putExtra(CoreGameSession.EXTRA_ICON_PATH, game.iconPath)
+        activity.startActivity(intent)
     }
+
+    override fun openSession(activity: BridgeGameActivity): GameSession =
+        CoreGameSession(activity, metaDao).also { activity.hooks = it }
 
     override suspend fun launch(key: String): Boolean {
         // The key can come from a shortcut intent: only plain folder names inside the games folder.
@@ -156,7 +169,8 @@ internal class CoreBridge @Inject constructor(
         val title = latestApps.firstOrNull { it.path == key }?.title
             ?: withContext(Dispatchers.IO) { appDir(key).takeIf { it.isDirectory }?.let(::readTitle) }
             ?: return false
-        launch(Game(key = key, title = title, vendor = "", version = "", iconPath = null))
+        val icon = latestApps.firstOrNull { it.path == key }?.imagePathExt?.takeIf { File(it).isFile }
+        launch(Game(key = key, title = title, vendor = "", version = "", iconPath = icon))
         return true
     }
 
@@ -219,6 +233,7 @@ internal class CoreBridge @Inject constructor(
             vibration?.let { profile.vkFeedback = it }
             ProfilesManager.saveConfig(profile)
         }
+        metaDao.touch(key)
         // The stored preset stays: readSettings shows Custom while the picture no longer matches it.
         settingsWrites.value++
     }
@@ -462,4 +477,5 @@ private fun AppItem.toGame(meta: GameMeta?) = Game(
     iconPath = imagePathExt?.takeIf { File(it).isFile },
     isFavourite = meta?.favourite ?: false,
     lastPlayedAt = meta?.lastPlayedAt,
+    playTimeMs = meta?.playTimeMs ?: 0,
 )

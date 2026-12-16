@@ -276,3 +276,48 @@ A running log of every working session with Claude. Read this before starting a 
   - No crashes in logcat.
 
 **Decided (Rajkumar):** commit on `spike/bridge` (no push).
+
+**Committed:** Scaffold work `c009065b`.
+
+---
+
+## 2026-12-16 — Session 2 (cont.): in-game overlay
+
+**Discussed**
+- Next step from the plan: the in-game overlay (designs 09 Starting, 10/13 Playing, 11 Paused).
+
+**Decided (Rajkumar)**
+- Quick buttons: **Smooth works live**, Screenshot works; **Fast** and **Mute** show greyed out as "Soon".
+- **Edit keypad** uses the core's own edit modes (Move / Resize) for now; NineKey's keypad editor (design 12) comes later.
+- **Game settings** opens the settings sheet inside the game.
+- Extras: **Starting screen + one-time tip**, **session time** in the Paused header and **Time played** on Game details.
+
+### Built (not committed)
+- **Bridge** (`bridge/.../game/`): `BridgeGameActivity` (abstract subclass of the core's `MicroActivity`; turns the core's options menu / exit dialog into "open NineKey's menu"; hooks for first screen, resume/pause, finish); `GameSession` interface + `CoreGameSession`:
+  - pause = the core's hide-notify (game frozen, last frame stays); resume = show-notify;
+  - Smooth / picture changes apply live on resume by restarting the game's drawing surface (the GL renderer re-reads the filter/scale settings), then the game view gets focus back;
+  - screenshot = the core's `Canvas.getScreenShot()`, saved to `Pictures/NineKey` (MediaStore on API 29+);
+  - keypad edit through `VirtualKeyboard.setLayoutEditMode`, saved on Done;
+  - play-time clock (runs only while the game shows and isn't paused), saved every 30 s, on pause and on finish → `game_meta.playTimeMs`.
+- `CoreBridge.launch` now starts NineKey's `GameActivity` (explicit intent with game key + icon path); `openSession`; `changeSettings` touches the row so the game process sees the change. Room: `enableMultiInstanceInvalidation()` (library and game run in two processes). `Game.playTimeMs`. Bridge gets `appcompat` (MicroActivity is an AppCompatActivity).
+- **App**: `game/GameActivity` (Hilt, `:midlet` process, theme `Theme.NineKey.Game` = core theme with the Night background) adds a Compose overlay on top of the core's views; the overlay never takes key focus, and Back always goes to NineKey's menu.
+- `ui/game/GameOverlay.kt`: Starting screen (icon, title, M3E `LoadingIndicator`, first-run tip; held 3 s on the first launch only so the tip can be read), Menu pill (portrait) / round pause button (landscape), Paused sheet (scrim, header with session time, Resume, Smooth toggle with shape morph, Fast/Mute "Soon", Screenshot + snackbar, Edit keypad · Game settings · Exit game; scrolls in landscape), keypad edit bar (Move/Resize connected toggle + Done). `GameOverlayViewModel` (assisted Hilt) for the Smooth switch.
+- Game details: **Time played** tile first ("6h 20m", "42m", "<1m", "0m").
+- New icons: Pause, FastForward, Mute, Camera, Exit (design), Move, Resize (for the edit bar).
+
+### Checked (phone R9ZY30X6A8H, Diamond Rush + FIFA 16)
+- Menu pill top right; Paused sheet as in design 11; scrim dims game and keypad; game frozen behind it.
+- Screenshot: "Screenshot saved to Pictures/NineKey"; file is the game picture only (720×960), no overlay.
+- Smooth on/off applies live on Resume (picture visibly changes).
+- **Bug found and fixed:** after the surface restart the game view lost focus; the overlay took it, so keypad keys stopped and Back closed the game (Compose sent Back to the activity's default). Fix: overlay not focusable, focus returned to the game view, Back callback → menu. Re-tested: keypad touch + hardware keys + Back all work after a Smooth switch.
+- Game settings sheet opens in-game; choosing Sharp + Done saved (Game details shows Preset "Sharp").
+- Edit keypad: Move drags a key, Resize shows key groups, Done saves and returns to play (key moved back to its place afterwards).
+- Landscape: round pause button; Paused sheet scrolls to Exit game.
+- Exit game → back to the Library, game process ends; Time played shows "1m" / "<1m"; Continue playing updates.
+- Starting screen: first launch shows icon, title, loading shape and the tip for 3 s; second launch goes straight to the game on the Night background (before, a grey #212730 blank showed while the process started).
+- No crashes in logcat.
+
+**Open points**
+- Selected keypad-edit mode uses the pale secondary colour (secondaryContainer equals the unselected colour in our theme).
+- Game icon on the Starting screen can appear a moment late in a cold game process (async decode).
+- Landscape Library (seen in passing): the Import FAB overlaps the Continue playing card — existed before this change.

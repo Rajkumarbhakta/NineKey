@@ -29,6 +29,17 @@ internal interface GameMetaDao {
     @Query("UPDATE game_meta SET preset = :preset WHERE gameKey = :key")
     suspend fun updatePreset(key: String, preset: String?)
 
+    /** Adds play time measured in the game process. */
+    @Query("UPDATE game_meta SET playTimeMs = playTimeMs + :ms WHERE gameKey = :key")
+    suspend fun addPlayTime(key: String, ms: Long)
+
+    /**
+     * Changes nothing, but tells observers (in every process) that the game's settings changed,
+     * so screens showing them read the core's config again.
+     */
+    @Query("UPDATE game_meta SET preset = preset WHERE gameKey = :key")
+    suspend fun touch(key: String)
+
     @Query("DELETE FROM game_meta WHERE gameKey = :key")
     suspend fun delete(key: String)
 }

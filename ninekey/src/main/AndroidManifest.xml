@@ -26,6 +26,15 @@
             android:name="javax.microedition.shell.MicroActivity"
             android:process=":midlet" />
 
+        <!-- NineKey's game screen: the core's MicroActivity plus the in-game overlay. Same
+             process and config handling as the core's; its theme with NineKey's background. -->
+        <activity
+            android:name=".game.GameActivity"
+            android:exported="false"
+            android:theme="@style/Theme.NineKey.Game"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode"
+            android:process=":midlet" />
+
         <!-- Old J2ME Loader home screen: kept in code, hidden (no launcher icon, no file intents). -->
         <activity
             android:name="ru.playsoftware.j2meloader.MainActivity"

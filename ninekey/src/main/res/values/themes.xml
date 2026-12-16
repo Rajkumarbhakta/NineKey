@@ -5,6 +5,11 @@
         <item name="colorPrimary">@color/nk_backlight</item>
     </style>
 
+    <!-- Game screen: the core's theme, with the Night background while the game process starts. -->
+    <style name="Theme.NineKey.Game" parent="AppTheme.NoActionBar">
+        <item name="android:windowBackground">@color/nk_night</item>
+    </style>
+
     <color name="nk_night">#0B1611</color>
     <color name="nk_backlight">#C6F25E</color>
 </resources>

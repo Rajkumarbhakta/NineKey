@@ -58,6 +58,15 @@ object NineKeyIcons {
     val Music = icon("Music", "M4 9h4l5-4v14l-5-4H4zM17 9l4 6M21 9l-4 6")
     val Vibration = icon("Vibration", roundRect(8f, 4f, 8f, 16f, 2f), "M4 8v8M20 8v8")
     val Undo = icon("Undo", "M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-3")
+
+    // In game (designs 10, 11)
+    val Pause = icon("Pause", "M8 5v14M16 5v14")
+    val FastForward = icon("FastForward", "M4 6l8 6-8 6zM12 6l8 6-8 6z")
+    val Mute = icon("Mute", "M4 9h4l5-4v14l-5-4H4zM17 9l4 6M21 9l-4 6")
+    val Camera = icon("Camera", roundRect(3f, 7f, 18f, 13f, 3f), circle(12f, 13.5f, 3.5f), "M9 7l1.5-3h3L15 7")
+    val Exit = icon("Exit", "M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10")
+    val Move = icon("Move", "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3")
+    val Resize = icon("Resize", "M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7")
 }
 
 private fun circle(cx: Float, cy: Float, r: Float) =

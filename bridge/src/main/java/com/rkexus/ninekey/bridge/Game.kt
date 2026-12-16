@@ -12,4 +12,6 @@ data class Game(
     val isFavourite: Boolean = false,
     /** Epoch millis of the last launch from NineKey, or null. */
     val lastPlayedAt: Long? = null,
+    /** Total time played in NineKey, in milliseconds. */
+    val playTimeMs: Long = 0,
 )

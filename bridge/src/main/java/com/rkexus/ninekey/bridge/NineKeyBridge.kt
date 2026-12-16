@@ -3,6 +3,8 @@ package com.rkexus.ninekey.bridge
 import android.content.Intent
 import android.net.Uri
 import androidx.fragment.app.FragmentActivity
+import com.rkexus.ninekey.bridge.game.BridgeGameActivity
+import com.rkexus.ninekey.bridge.game.GameSession
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -29,7 +31,10 @@ interface NineKeyBridge {
 
     suspend fun setFavourite(game: Game, favourite: Boolean)
 
-    /** Starts the game. A game with no settings yet gets the Auto preset first. */
+    /**
+     * Starts the game in the app's [BridgeGameActivity] (game process). A game with no settings
+     * yet gets the Auto preset first.
+     */
     suspend fun launch(game: Game)
 
     /** Starts the game with this key, if it is installed (used by home-screen shortcuts). */
@@ -66,4 +71,7 @@ interface NineKeyBridge {
      * opens (the app decides which activity). Returns false if the launcher can't pin.
      */
     suspend fun addToHomeScreen(game: Game, launchIntent: Intent): Boolean
+
+    /** In the game process: the running game, for the in-game overlay. Call once, in onCreate. */
+    fun openSession(activity: BridgeGameActivity): GameSession
 }

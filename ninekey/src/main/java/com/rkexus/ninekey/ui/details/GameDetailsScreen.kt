@@ -277,8 +277,20 @@ private fun PlayRow(onPlay: () -> Unit, onOpenSettings: () -> Unit, modifier: Mo
 @Composable
 private fun StatsRow(game: Game, preset: Preset?, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Stat(playTime(game.playTimeMs), "Time played", Modifier.weight(1f))
         Stat(game.lastPlayedAt?.let(::relativeTime) ?: "Not yet", "Last played", Modifier.weight(1f))
         Stat(preset?.name ?: "…", "Preset", Modifier.weight(1f), onClick = onOpenSettings)
+    }
+}
+
+/** "6h 20m", "42m", "<1m"; "0m" before the first play. */
+private fun playTime(ms: Long): String {
+    val minutes = ms / 60_000
+    return when {
+        ms == 0L -> "0m"
+        minutes < 1 -> "<1m"
+        minutes < 60 -> "${minutes}m"
+        else -> "${minutes / 60}h ${minutes % 60}m"
     }
 }
 
