@@ -217,3 +217,27 @@ A running log of every working session with Claude. Read this before starting a 
 
 ### Known limits
 - Whole-number scale is worked out for the phone's portrait screen (landscape for wide games); rotating a portrait game may not fit. To revisit with the in-game overlay.
+
+**Committed:** Game settings sheet `c8b25d61` (on `spike/bridge`, no push).
+
+## 2026-12-16 — Session 1 (cont.): Upscaling filter (xBR)
+
+### Decided (Rajkumar)
+- **Filters:** xBR-lv2 now (Hyllian, MIT, single pass). **ScaleFX later**, as a step that adds multi-pass rendering in NineKey's own renderer; the core's renderer is single-pass and stays untouched.
+- **Sheet:** Screen filter offers None, Smoothing and xBR; the **Smooth preset uses xBR**.
+
+### Built (not yet tested on the phone)
+- `bridge/src/main/assets/ninekey-shaders/xbr-lv2.{vsh,fsh}`: port of libretro's `xbr/shaders/xbr-lv2.glsl` to GLSL ES 1.00 and the core's inputs (`a_position`, `a_texcoord0`, `sampler0`, `u_texelDelta`, `u_setting`). The MIT notice is kept in both files.
+- Bridge copies them to `<emulator dir>/shaders/ninekey/` before a game starts and sets the game's `Shader` in config.json; `u_setting.x` = the game's on-screen scale (edge width). Nothing in the core changed.
+- `Filter` enum (None / Smoothing / Xbr) replaces the smoothing flag. xBR needs the core's OpenGL graphics mode (1, the default); otherwise it's greyed out and Smooth falls back to basic smoothing. Turning xBR off only removes NineKey's own shader.
+- Sheet preview draws xBR with a Kotlin port of the same algorithm (`XbrPreview.kt`, MIT notice kept); a Compose preview rendered without a device shows it working.
+- About: "xBR filter · by Hyllian · MIT License".
+
+### Tested on the phone (R9ZY30X6A8H)
+- Diamond Rush → Smooth: config.json got `Shader` = xBR-lv2 (`ninekey/xbr-lv2.vsh/.fsh`, Settings `[3.0, 0, 0, 0]`), ScreenFilter false, scale Fit; the shader files were copied to `shaders/ninekey/`.
+- Sheet: preview switches to the xBR look, description "Smooth uses the xBR filter at 3×…", Screen filter row "xBR 3×", picker shows None / Smoothing / xBR with xBR selected.
+- Game started with the shader: menu text rendered with smooth, rounded edges; no shader error or fallback in logcat, no crash.
+- Title screen with xBR: logo letters and sun rays have smooth, clean edges instead of stair steps; still no shader errors in logcat. Exited through the core menu.
+- About shows "xBR filter · by Hyllian · MIT License".
+- Switching back to Original removed NineKey's shader; Diamond Rush's config.json ended byte-for-byte identical to the backup.
+- The phone dropped off USB twice during testing (cable/port); work resumed after reconnecting.

@@ -1,6 +1,6 @@
 package com.rkexus.ninekey.bridge
 
-/** One-tap looks for a game. Presets only change the picture (scaling and smoothing). */
+/** One-tap looks for a game. Presets only change the picture (scaling and filter). */
 enum class Preset {
     /** Sharp when a whole-number scale fills most of the screen, otherwise Smooth. */
     Auto,
@@ -8,7 +8,7 @@ enum class Preset {
     /** Biggest whole-number scale, no smoothing: crisp pixels, maybe thin borders. */
     Sharp,
 
-    /** Fit to screen with smoothing. */
+    /** Fit to screen with the xBR filter (basic smoothing where xBR can't run). */
     Smooth,
 
     /** Fit to screen, no smoothing (the core's default look). */
@@ -16,6 +16,18 @@ enum class Preset {
 
     /** The settings were changed by hand and match no preset. */
     Custom,
+}
+
+/** How the game's pixels are drawn when scaled up. */
+enum class Filter {
+    /** Crisp, square pixels. */
+    None,
+
+    /** The core's basic (bilinear) smoothing: soft, slightly blurry. */
+    Smoothing,
+
+    /** Hyllian's xBR-lv2 upscaling shader: rounds off jagged edges, keeps pixels crisp. */
+    Xbr,
 }
 
 enum class Scaling {
@@ -36,8 +48,9 @@ enum class Scaling {
 data class GameSettings(
     val preset: Preset,
     val scaling: Scaling,
-    /** Soften the edges of the pixels (the core's basic filter for now). */
-    val smoothing: Boolean,
+    val filter: Filter,
+    /** Whether [Filter.Xbr] can run for this game (it needs the core's OpenGL graphics mode). */
+    val xbrAvailable: Boolean,
     /** Short buzz on key press. */
     val vibration: Boolean,
     /** The whole-number scale used on this phone, e.g. 4. */

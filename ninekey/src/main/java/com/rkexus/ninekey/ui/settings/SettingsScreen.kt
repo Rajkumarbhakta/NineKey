@@ -42,6 +42,8 @@ fun SettingsScreen() {
             Column(Modifier.padding(vertical = 8.dp)) {
                 Row(NineKeyIcons.Info, "NineKey", "Version ${BuildConfig.VERSION_NAME}")
                 Row(NineKeyIcons.File, "Based on J2ME Loader", "by Nikita Shakarun · Apache License 2.0")
+                // The full MIT notice ships inside the shader files and XbrPreview.kt.
+                Row(NineKeyIcons.Grid, "xBR filter", "by Hyllian · MIT License")
             }
         }
     }

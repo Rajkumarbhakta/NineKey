@@ -45,13 +45,13 @@ interface NineKeyBridge {
     suspend fun applyPreset(key: String, preset: Preset)
 
     /**
-     * Changes single settings; null leaves a setting as it is. Changing scaling or smoothing by
+     * Changes single settings; null leaves a setting as it is. Changing scaling or the filter by
      * hand makes the preset [Preset.Custom] unless the result still matches the current preset.
      */
     suspend fun changeSettings(
         key: String,
         scaling: Scaling? = null,
-        smoothing: Boolean? = null,
+        filter: Filter? = null,
         vibration: Boolean? = null,
     )
 

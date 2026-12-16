@@ -48,6 +48,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,13 +72,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rkexus.ninekey.bridge.Filter
 import com.rkexus.ninekey.bridge.GameSettings
 import com.rkexus.ninekey.bridge.Preset
 import com.rkexus.ninekey.bridge.Scaling
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 import com.rkexus.ninekey.ui.theme.NineKeyOverline
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Design 07: one game's settings in a bottom sheet. Changes save as they are made. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,7 +117,7 @@ fun GameSettingsSheet(
                 onClose = close,
                 onPreset = viewModel::applyPreset,
                 onScaling = viewModel::setScaling,
-                onSmoothing = viewModel::setSmoothing,
+                onFilter = viewModel::setFilter,
                 onVibration = viewModel::setVibration,
                 onReset = viewModel::reset,
             )
@@ -130,7 +134,7 @@ fun GameSettingsContent(
     onClose: () -> Unit,
     onPreset: (Preset) -> Unit,
     onScaling: (Scaling) -> Unit,
-    onSmoothing: (Boolean) -> Unit,
+    onFilter: (Filter) -> Unit,
     onVibration: (Boolean) -> Unit,
     onReset: () -> Unit,
 ) {
@@ -164,13 +168,18 @@ fun GameSettingsContent(
                 Page.Filter -> ChoicePage(
                     title = "Screen filter",
                     options = listOf(
-                        Choice("None", "Crisp, square pixels") to false,
-                        Choice("Smoothing", "Softens the edges of the pixels") to true,
+                        Choice("None", "Crisp, square pixels") to Filter.None,
+                        Choice("Smoothing", "Soft, slightly blurry edges") to Filter.Smoothing,
+                        Choice(
+                            "xBR",
+                            if (settings.xbrAvailable) "Rounds off jagged edges and keeps the picture sharp"
+                            else "Needs the OpenGL graphics mode, which this game doesn’t use",
+                            enabled = settings.xbrAvailable,
+                        ) to Filter.Xbr,
                     ),
-                    selected = settings.smoothing,
-                    footnote = "Sharper upscaling filters are on the way.",
+                    selected = settings.filter,
                     onBack = { page = Page.Main },
-                    onSelect = { onSmoothing(it); page = Page.Main },
+                    onSelect = { onFilter(it); page = Page.Main },
                 )
                 Page.Scaling -> ChoicePage(
                     title = "Scaling",
@@ -226,7 +235,7 @@ private fun MainPage(
     PresetGroup(settings.preset, onPreset)
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(vertical = 4.dp)) {
-            SettingRow(NineKeyIcons.Grid, "Screen filter", if (settings.smoothing) "Smoothing" else "None", onClick = onOpenFilter)
+            SettingRow(NineKeyIcons.Grid, "Screen filter", filterLabel(settings), onClick = onOpenFilter)
             SettingRow(NineKeyIcons.Screen, "Scaling", scalingLabel(settings), onClick = onOpenScaling)
             SettingRow(NineKeyIcons.Phone, "Phone skin", "Coming soon", onClick = null)
             SettingRow(NineKeyIcons.Music, "Music", "Coming soon", onClick = null)
@@ -250,12 +259,35 @@ private fun presetDescription(s: GameSettings): String = when (s.preset) {
     Preset.Auto -> if (s.autoPicks == Preset.Sharp) {
         "Auto picks Sharp for this game on this phone: crisp pixels at ${s.wholeScale}×."
     } else {
-        "Auto picks Smooth for this game on this phone: it fills the screen with soft edges."
+        "Auto picks Smooth for this game on this phone: it fills the screen with soft, clean edges."
     }
     Preset.Sharp -> "Sharp shows crisp pixels at ${s.wholeScale}×. There may be thin borders."
-    Preset.Smooth -> "Smooth fills the screen and softens the edges of the pixels."
+    Preset.Smooth -> if (s.filter == Filter.Xbr) {
+        "Smooth uses the xBR filter at ${scaleLabel(s.fitScale)} for soft, clean edges."
+    } else {
+        "Smooth fills the screen and softens the edges of the pixels."
+    }
     Preset.Original -> "Original fills the screen with the game’s own pixels, no smoothing."
     Preset.Custom -> "Your own mix of settings. Pick a preset or Reset to go back to Auto."
+}
+
+private fun filterLabel(s: GameSettings): String = when (s.filter) {
+    Filter.None -> "None"
+    Filter.Smoothing -> "Smoothing"
+    Filter.Xbr -> "xBR ${scaleLabel(s.shownScale())}"
+}
+
+/** How big each game pixel is on screen with the current scaling. */
+private fun GameSettings.shownScale(): Float = when (scaling) {
+    Scaling.WholeNumber -> wholeScale.toFloat()
+    Scaling.OriginalSize -> 1f
+    Scaling.Fit, Scaling.Stretch -> fitScale
+}
+
+/** 3.0 → "3×", 4.5 → "4.5×". */
+private fun scaleLabel(scale: Float): String {
+    val tenths = (scale * 10).roundToInt()
+    return if (tenths % 10 == 0) "${tenths / 10}×" else "${tenths / 10}.${tenths % 10}×"
 }
 
 private fun scalingLabel(s: GameSettings): String = when (s.scaling) {
@@ -272,17 +304,26 @@ private fun scalingLabel(s: GameSettings): String = when (s.scaling) {
 @Composable
 private fun LivePreview(settings: GameSettings, modifier: Modifier = Modifier) {
     val art = remember { previewArt() }
+    // xBR is worked out once at 4× on a background thread; the preview then scales that.
+    val xbrArt by produceState<ImageBitmap?>(null, art) {
+        value = withContext(Dispatchers.Default) { xbrUpscale(art, XBR_PREVIEW_SCALE) }
+    }
     val fraction = when (settings.scaling) {
         Scaling.Fit, Scaling.Stretch -> 1f
         Scaling.WholeNumber -> (settings.wholeScale / settings.fitScale).coerceAtMost(1f)
         Scaling.OriginalSize -> (1f / settings.fitScale).coerceAtMost(1f)
     }
     val scale by animateFloatAsState(fraction, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "preview scale")
-    val quality = if (settings.smoothing) FilterQuality.Low else FilterQuality.None
+    val xbr = xbrArt
+    val (image, quality) = when {
+        settings.filter == Filter.Xbr && xbr != null -> xbr to FilterQuality.Low
+        settings.filter == Filter.None -> art to FilterQuality.None
+        else -> art to FilterQuality.Low
+    }
     Box(modifier.clip(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             drawRect(PreviewBackground)
-            drawArt(art, scale, quality)
+            drawArt(image, scale, quality)
         }
     }
 }
@@ -397,7 +438,9 @@ private fun VibrationRow(on: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-private data class Choice(val title: String, val subtitle: String)
+private data class Choice(val title: String, val subtitle: String, val enabled: Boolean = true)
+
+private const val XBR_PREVIEW_SCALE = 4
 
 @Composable
 private fun <T> ChoicePage(
@@ -420,7 +463,13 @@ private fun <T> ChoicePage(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 64.dp)
-                        .selectable(selected = value == selected, role = Role.RadioButton, onClick = { onSelect(value) })
+                        .selectable(
+                            selected = value == selected,
+                            enabled = choice.enabled,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(value) },
+                        )
+                        .alpha(if (choice.enabled) 1f else DISABLED_ALPHA)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp),

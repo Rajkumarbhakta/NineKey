@@ -2,6 +2,7 @@ package com.rkexus.ninekey.ui.gamesettings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rkexus.ninekey.bridge.Filter
 import com.rkexus.ninekey.bridge.GameSettings
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.bridge.Preset
@@ -39,8 +40,8 @@ class GameSettingsViewModel @AssistedInject constructor(
         viewModelScope.launch { bridge.changeSettings(key, scaling = scaling) }
     }
 
-    fun setSmoothing(on: Boolean) {
-        viewModelScope.launch { bridge.changeSettings(key, smoothing = on) }
+    fun setFilter(filter: Filter) {
+        viewModelScope.launch { bridge.changeSettings(key, filter = filter) }
     }
 
     fun setVibration(on: Boolean) {

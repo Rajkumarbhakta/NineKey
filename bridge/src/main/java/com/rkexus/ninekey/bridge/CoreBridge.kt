@@ -46,6 +46,7 @@ import ru.playsoftware.j2meloader.applist.AppListModel
 import ru.playsoftware.j2meloader.config.Config
 import ru.playsoftware.j2meloader.config.ProfileModel
 import ru.playsoftware.j2meloader.config.ProfilesManager
+import ru.playsoftware.j2meloader.config.ShaderInfo
 import ru.playsoftware.j2meloader.util.Constants
 import ru.playsoftware.j2meloader.util.FileUtils
 import ru.woesss.j2me.installer.BatchInstallerDialog
@@ -136,6 +137,8 @@ internal class CoreBridge @Inject constructor(
 
     override suspend fun launch(game: Game) {
         val activity = host.value ?: return
+        // The game process reads the filter files from the core's shaders folder.
+        withContext(Dispatchers.IO) { installShaders() }
         metaDao.insertIfMissing(GameMeta(gameKey = game.key))
         // A game without settings would open the core's first-launch settings screen; NineKey
         // starts it with the Auto preset instead (plan: "it launches with the Auto preset").
@@ -194,7 +197,7 @@ internal class CoreBridge @Inject constructor(
         require(preset != Preset.Custom) { "Custom is not a preset to apply" }
         val saved = withContext(Dispatchers.IO) {
             val profile = loadOrCreateProfile(key) ?: return@withContext false
-            profile.applyLook(lookFor(preset, profile))
+            profile.applyLook(lookFor(preset, profile), screenFit(profile))
             ProfilesManager.saveConfig(profile)
         }
         if (!saved) return
@@ -203,14 +206,15 @@ internal class CoreBridge @Inject constructor(
         settingsWrites.value++
     }
 
-    override suspend fun changeSettings(key: String, scaling: Scaling?, smoothing: Boolean?, vibration: Boolean?) {
+    override suspend fun changeSettings(key: String, scaling: Scaling?, filter: Filter?, vibration: Boolean?) {
         withContext(Dispatchers.IO) {
             val profile = loadOrCreateProfile(key) ?: return@withContext
-            if (scaling != null || smoothing != null) {
+            if (scaling != null || filter != null) {
                 val current = profile.look()
-                profile.applyLook(
-                    Look.of(scaling ?: current.scaling, smoothing ?: current.smoothing, screenFit(profile)),
-                )
+                val fit = screenFit(profile)
+                val wanted = filter ?: current.filter
+                val usable = if (wanted == Filter.Xbr && !profile.canRunShaders()) Filter.Smoothing else wanted
+                profile.applyLook(Look.of(scaling ?: current.scaling, usable, fit), fit)
             }
             vibration?.let { profile.vkFeedback = it }
             ProfilesManager.saveConfig(profile)
@@ -235,7 +239,8 @@ internal class CoreBridge @Inject constructor(
         return GameSettings(
             preset = preset,
             scaling = shown.scaling,
-            smoothing = shown.smoothing,
+            filter = shown.filter,
+            xbrAvailable = profile.canRunShaders(),
             vibration = profile.vkFeedback,
             wholeScale = fit.wholeScale,
             fitScale = fit.fitScale,
@@ -246,10 +251,11 @@ internal class CoreBridge @Inject constructor(
     /** The picture settings a preset stands for, for this game on this phone. */
     private fun lookFor(preset: Preset, profile: ProfileModel): Look {
         val fit = screenFit(profile)
+        val smooth = if (profile.canRunShaders()) Filter.Xbr else Filter.Smoothing
         return when (if (preset == Preset.Auto) fit.autoPicks else preset) {
-            Preset.Sharp -> Look.of(Scaling.WholeNumber, smoothing = false, fit)
-            Preset.Smooth -> Look.of(Scaling.Fit, smoothing = true, fit)
-            else -> Look.of(Scaling.Fit, smoothing = false, fit)
+            Preset.Sharp -> Look.of(Scaling.WholeNumber, Filter.None, fit)
+            Preset.Smooth -> Look.of(Scaling.Fit, smooth, fit)
+            else -> Look.of(Scaling.Fit, Filter.None, fit)
         }
     }
 
@@ -332,6 +338,16 @@ internal class CoreBridge @Inject constructor(
 
     private fun appDir(key: String) = File(Config.getAppDir(), key)
 
+    /** Copies NineKey's filter shaders into the core's shaders folder when missing or changed. */
+    private fun installShaders() {
+        val dir = File(Config.getShadersDir(), SHADER_FOLDER).apply { mkdirs() }
+        for (name in context.assets.list(SHADER_ASSETS).orEmpty()) {
+            val bytes = context.assets.open("$SHADER_ASSETS/$name").use { it.readBytes() }
+            val target = File(dir, name)
+            if (!target.isFile || !target.readBytes().contentEquals(bytes)) target.writeBytes(bytes)
+        }
+    }
+
     private fun configDir(key: String) = File(Config.getConfigsDir(), key)
 
     private fun observeCoreApps(activity: FragmentActivity): Flow<List<AppItem>> = callbackFlow {
@@ -358,12 +374,23 @@ private data class ScreenFit(val wholeScale: Int, val fitScale: Float, val autoP
  * The picture part of a game's settings: what presets set. [wholeScale] only counts for
  * [Scaling.WholeNumber] (0 otherwise), so two looks compare equal when they show the same.
  */
-private data class Look(val scaling: Scaling, val smoothing: Boolean, val wholeScale: Int) {
+private data class Look(val scaling: Scaling, val filter: Filter, val wholeScale: Int) {
     companion object {
-        fun of(scaling: Scaling, smoothing: Boolean, fit: ScreenFit) =
-            Look(scaling, smoothing, if (scaling == Scaling.WholeNumber) fit.wholeScale else 0)
+        fun of(scaling: Scaling, filter: Filter, fit: ScreenFit) =
+            Look(scaling, filter, if (scaling == Scaling.WholeNumber) fit.wholeScale else 0)
     }
 }
+
+/** Where NineKey's shaders live, inside the core's shaders folder and in the bridge's assets. */
+private const val SHADER_FOLDER = "ninekey"
+private const val SHADER_ASSETS = "ninekey-shaders"
+private const val XBR_VERTEX = "$SHADER_FOLDER/xbr-lv2.vsh"
+private const val XBR_FRAGMENT = "$SHADER_FOLDER/xbr-lv2.fsh"
+
+/** The core only runs shaders in its OpenGL ES graphics mode (1). */
+private fun ProfileModel.canRunShaders() = graphicsMode == 1
+
+private fun ProfileModel.usesXbr() = shader?.fragment == XBR_FRAGMENT
 
 // The core's scale types: 0 = no scaling (times screenScaleRatio %), 1 = fit, 2 = stretch.
 private fun ProfileModel.look(): Look {
@@ -373,11 +400,32 @@ private fun ProfileModel.look(): Look {
         else -> Scaling.Fit
     }
     val whole = if (scaling == Scaling.WholeNumber) screenScaleRatio / 100 else 0
-    return Look(scaling, screenFilter, whole)
+    val filter = when {
+        usesXbr() -> Filter.Xbr
+        screenFilter -> Filter.Smoothing
+        else -> Filter.None
+    }
+    return Look(scaling, filter, whole)
 }
 
-private fun ProfileModel.applyLook(look: Look) {
-    screenFilter = look.smoothing
+private fun ProfileModel.applyLook(look: Look, fit: ScreenFit) {
+    screenFilter = look.filter == Filter.Smoothing
+    if (look.filter == Filter.Xbr) {
+        // u_setting.x tells the shader how big each game pixel is on screen.
+        val scale = when (look.scaling) {
+            Scaling.WholeNumber -> look.wholeScale.toFloat()
+            Scaling.OriginalSize -> 1f
+            Scaling.Fit, Scaling.Stretch -> fit.fitScale
+        }
+        shader = ShaderInfo("xBR-lv2", "Hyllian").apply {
+            vertex = XBR_VERTEX
+            fragment = XBR_FRAGMENT
+            values = floatArrayOf(scale, 0f, 0f, 0f)
+        }
+    } else if (usesXbr()) {
+        // Only NineKey's own shader is removed; one the user set up in the core stays.
+        shader = null
+    }
     when (look.scaling) {
         Scaling.Fit -> { screenScaleType = 1; screenScaleRatio = 100 }
         Scaling.Stretch -> { screenScaleType = 2; screenScaleRatio = 100 }
