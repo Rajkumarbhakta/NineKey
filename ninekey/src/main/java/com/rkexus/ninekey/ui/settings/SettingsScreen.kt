@@ -2,8 +2,10 @@ package com.rkexus.ninekey.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -13,15 +15,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.rkexus.ninekey.BuildConfig
-import com.rkexus.ninekey.ui.components.ScreenTitle
+import com.rkexus.ninekey.ui.components.NineKeyLargeTopAppBar
+import com.rkexus.ninekey.ui.components.NineKeySnackbarHost
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 
 /**
@@ -31,9 +37,28 @@ import com.rkexus.ninekey.ui.icons.NineKeyIcons
  */
 @Composable
 fun SettingsScreen() {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        ScreenTitle("Settings", Modifier.padding(top = 20.dp))
-        GroupLabel("About")
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { NineKeyLargeTopAppBar("Settings", scrollBehavior) },
+        snackbarHost = { NineKeySnackbarHost() },
+    ) { innerPadding ->
+        SettingsContent(innerPadding)
+    }
+}
+
+@Composable
+private fun SettingsContent(contentPadding: PaddingValues) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .consumeWindowInsets(contentPadding)
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding)
+            .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+    ) {
+        GroupLabel("About", Modifier.padding(top = 8.dp))
         Surface(
             shape = MaterialTheme.shapes.largeIncreased,
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -50,12 +75,12 @@ fun SettingsScreen() {
 }
 
 @Composable
-private fun GroupLabel(text: String) {
+private fun GroupLabel(text: String, modifier: Modifier = Modifier.padding(top = 24.dp)) {
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp),
+        modifier = modifier.padding(start = 4.dp, bottom = 8.dp),
     )
 }
 

@@ -4,6 +4,8 @@ import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,9 +28,13 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +61,8 @@ import com.rkexus.ninekey.ui.gamesettings.GameSettingsSheet
 import com.rkexus.ninekey.ui.components.GameArt
 import com.rkexus.ninekey.ui.components.LocalAppActions
 import com.rkexus.ninekey.ui.components.LocalSnackbarHostState
+import com.rkexus.ninekey.ui.components.NineKeySnackbarHost
+import com.rkexus.ninekey.ui.components.nineKeyTopAppBarColors
 import com.rkexus.ninekey.ui.components.relativeTime
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 import java.text.DateFormat
@@ -114,14 +123,50 @@ fun GameDetailsContent(
     onRemove: (keepSaves: Boolean) -> Unit,
 ) {
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        TopActions(
-            favourite = game.isFavourite,
-            onBack = onBack,
-            onToggleFavourite = onToggleFavourite,
-            onAddToHomeScreen = onAddToHomeScreen,
-            onRemove = { confirmRemove = true },
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            DetailsTopAppBar(
+                favourite = game.isFavourite,
+                scrollBehavior = scrollBehavior,
+                onBack = onBack,
+                onToggleFavourite = onToggleFavourite,
+                onAddToHomeScreen = onAddToHomeScreen,
+                onRemove = { confirmRemove = true },
+            )
+        },
+        snackbarHost = { NineKeySnackbarHost() },
+    ) { innerPadding ->
+        DetailsBody(game, details, preset, innerPadding, onPlay, onOpenSettings)
+    }
+    if (confirmRemove) {
+        RemoveDialog(
+            title = game.title,
+            onDismiss = { confirmRemove = false },
+            onConfirm = { keepSaves -> confirmRemove = false; onRemove(keepSaves) },
         )
+    }
+}
+
+@Composable
+private fun DetailsBody(
+    game: Game,
+    details: GameDetails?,
+    preset: Preset?,
+    contentPadding: PaddingValues,
+    onPlay: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .consumeWindowInsets(contentPadding)
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding)
+            .padding(horizontal = 16.dp),
+    ) {
         GameArt(
             game.iconPath,
             RoundedCornerShape(48.dp),
@@ -145,13 +190,6 @@ fun GameDetailsContent(
         StatsRow(game, preset, onOpenSettings, Modifier.padding(top = 16.dp))
         InfoCard(details, Modifier.padding(top = 16.dp, bottom = 24.dp))
     }
-    if (confirmRemove) {
-        RemoveDialog(
-            title = game.title,
-            onDismiss = { confirmRemove = false },
-            onConfirm = { keepSaves -> confirmRemove = false; onRemove(keepSaves) },
-        )
-    }
 }
 
 private fun metaLine(game: Game, details: GameDetails?): String = buildList {
@@ -163,41 +201,49 @@ private fun metaLine(game: Game, details: GameDetails?): String = buildList {
     details?.profile?.let(::add)
 }.joinToString(" · ")
 
+/** Back · heart · ⋮ (Add to home screen, Remove game); no title, the page shows it large. */
 @Composable
-private fun TopActions(
+private fun DetailsTopAppBar(
     favourite: Boolean,
+    scrollBehavior: TopAppBarScrollBehavior,
     onBack: () -> Unit,
     onToggleFavourite: () -> Unit,
     onAddToHomeScreen: () -> Unit,
     onRemove: () -> Unit,
 ) {
     var menu by rememberSaveable { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(NineKeyIcons.Back, contentDescription = "Back") }
-        Spacer(Modifier.weight(1f))
-        IconButton(onClick = onToggleFavourite) {
-            Icon(
-                if (favourite) NineKeyIcons.HeartFilled else NineKeyIcons.Heart,
-                contentDescription = if (favourite) "Remove from favourites" else "Add to favourites",
-                tint = if (favourite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        Box {
-            IconButton(onClick = { menu = true }) { Icon(NineKeyIcons.MoreVert, contentDescription = "More options") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Add to home screen") },
-                    leadingIcon = { Icon(NineKeyIcons.HomeAdd, contentDescription = null) },
-                    onClick = { menu = false; onAddToHomeScreen() },
-                )
-                DropdownMenuItem(
-                    text = { Text("Remove game") },
-                    leadingIcon = { Icon(NineKeyIcons.Trash, contentDescription = null) },
-                    onClick = { menu = false; onRemove() },
+    TopAppBar(
+        title = {},
+        navigationIcon = {
+            IconButton(onClick = onBack) { Icon(NineKeyIcons.Back, contentDescription = "Back") }
+        },
+        colors = nineKeyTopAppBarColors(),
+        scrollBehavior = scrollBehavior,
+        actions = {
+            IconButton(onClick = onToggleFavourite) {
+                Icon(
+                    if (favourite) NineKeyIcons.HeartFilled else NineKeyIcons.Heart,
+                    contentDescription = if (favourite) "Remove from favourites" else "Add to favourites",
+                    tint = if (favourite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 )
             }
-        }
-    }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(NineKeyIcons.MoreVert, contentDescription = "More options") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Add to home screen") },
+                        leadingIcon = { Icon(NineKeyIcons.HomeAdd, contentDescription = null) },
+                        onClick = { menu = false; onAddToHomeScreen() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Remove game") },
+                        leadingIcon = { Icon(NineKeyIcons.Trash, contentDescription = null) },
+                        onClick = { menu = false; onRemove() },
+                    )
+                }
+            }
+        },
+    )
 }
 
 /** The hero action: a big Backlight Play pill, with the game settings beside it. */

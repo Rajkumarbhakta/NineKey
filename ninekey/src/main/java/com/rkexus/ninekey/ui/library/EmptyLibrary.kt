@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,19 +36,23 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.rkexus.ninekey.ui.components.LocalAppActions
-import com.rkexus.ninekey.ui.components.ScreenTitle
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 import com.rkexus.ninekey.ui.theme.NineKeyPalette
 
 /** First run / no games: the only way in is importing files the user already has. */
 @Composable
-fun EmptyLibrary() {
+fun EmptyLibrary(contentPadding: PaddingValues) {
     val import = LocalAppActions.current
     var showHelp by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenTitle("Library", Modifier.padding(start = 16.dp, top = 20.dp))
+    Column(
+        Modifier
+            .fillMaxSize()
+            .consumeWindowInsets(contentPadding)
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding),
+    ) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 36.dp, bottom = 24.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -162,5 +168,7 @@ private fun FindGamesDialog(onDismiss: () -> Unit) {
 @androidx.compose.ui.tooling.preview.Preview(widthDp = 390, heightDp = 844, showBackground = true, backgroundColor = 0xFF0B1611)
 @Composable
 private fun EmptyLibraryPreview() {
-    com.rkexus.ninekey.ui.theme.NineKeyTheme { androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background) { EmptyLibrary() } }
+    com.rkexus.ninekey.ui.theme.NineKeyTheme {
+        LibraryScreen(LibraryUiState.Empty, onSortChange = {}, onOpenSearch = {}, onPlay = {}, onOpenGame = {})
+    }
 }

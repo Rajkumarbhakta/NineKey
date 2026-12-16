@@ -9,7 +9,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,7 +45,7 @@ private val Tabs = listOf(
     Tab(SettingsRoute, "Settings", NineKeyIcons.Settings),
 )
 
-/** App frame: bottom navigation on the three tabs, full-screen sub-screens (Search). */
+/** App frame: bottom navigation on the three tabs; sub-screens (Search, Game details) cover it. */
 @Composable
 fun NineKeyApp(appActions: AppActions, snackbarHostState: androidx.compose.material3.SnackbarHostState) {
     val navState = rememberNavigationState(LibraryRoute, TopLevelRoutes)
@@ -57,9 +56,11 @@ fun NineKeyApp(appActions: AppActions, snackbarHostState: androidx.compose.mater
         LocalAppActions provides appActions,
         LocalSnackbarHostState provides snackbarHostState,
     ) {
+        // App frame: only the bottom navigation. Each screen has its own Scaffold (top app bar,
+        // FAB, snackbar), so this one passes on no window insets except what the bar covers.
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 if (showBar) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {

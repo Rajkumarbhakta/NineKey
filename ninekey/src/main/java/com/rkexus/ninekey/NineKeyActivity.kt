@@ -1,6 +1,7 @@
 package com.rkexus.ninekey
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -40,6 +41,8 @@ class NineKeyActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // The bottom navigation bar draws behind the gesture/3-button bar itself; no system scrim.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         bridge.attach(this)
         val appActions = AppActions(
             importFiles = { pickFiles.launch(GAME_MIME_TYPES) },

@@ -241,3 +241,38 @@ A running log of every working session with Claude. Read this before starting a 
 - About shows "xBR filter · by Hyllian · MIT License".
 - Switching back to Original removed NineKey's shader; Diamond Rush's config.json ended byte-for-byte identical to the backup.
 - The phone dropped off USB twice during testing (cable/port); work resumed after reconnecting.
+
+**Committed:** xBR filter `ae4946c5` (on `spike/bridge`, no push).
+
+---
+
+## 2026-12-16 — Session 2: Scaffold on every screen
+
+**Discussed**
+- Read the docs at the start of the session (chat history, plan; the design file only by size).
+- Rajkumar noticed the screens didn't use `Scaffold`: only the app frame had one.
+
+**Decided (Rajkumar)**
+- Every screen gets its own `Scaffold`; titles and top buttons move into a **top app bar**: the big 36sp title when expanded, shrinking to a small bar on scroll.
+
+### Built (not committed)
+- `ui/components/Common.kt`: `NineKeyLargeTopAppBar` (M3 Expressive `TwoRowsTopAppBar`, 120dp expanded with the headlineLarge title, titleLarge when collapsed, `exitUntilCollapsed`), `nineKeyTopAppBarColors()` (Night at rest, surfaceContainer when scrolled), `NineKeySnackbarHost()`. `ScreenTitle` removed.
+- `NineKeyApp`: the frame Scaffold now only holds the bottom nav (`contentWindowInsets` = none, consumes what the bar covers); the snackbar moved into each screen's Scaffold.
+- Library: Scaffold with large app bar (sort button as action), Import FAB in the `floatingActionButton` slot, grid/empty state get the inner padding as `contentPadding`. New stateless `LibraryScreen(state, …)`; the empty-library preview renders it.
+- Favourites, Settings: Scaffold + large app bar.
+- Search: Scaffold with the search pill as `topBar` (below the status bar), `contentWindowInsets = safeDrawing` so results end above the keyboard (replaces `imePadding`).
+- Game details: Scaffold with a `TopAppBar` (Back · heart · ⋮ menu, no title, pinned).
+- `NineKeyActivity`: `isNavigationBarContrastEnforced = false` (API 29+); manifest `windowSoftInputMode="adjustResize"`.
+
+### Checked
+- `:ninekey:assembleDebug` builds.
+- Phone R9ZY30X6A8H (landscape at the time): Library shows the large app bar with sort, search pill, Continue playing, Import FAB, bottom nav; content clears the left 3-button bar.
+- Empty Library preview render: title in the app bar, content below it.
+- Rajkumar freed the phone; full check in portrait (720×1600), with 4 games now imported:
+  - Library: large title expands at the top and collapses to a small "Library" bar (raised colour) on scroll, sort button stays; last row scrolls clear of the Import FAB and bottom nav; tab keeps its scroll position.
+  - Favourites and Settings: large title, content below it, above the bottom nav.
+  - Game details: Back · heart · ⋮ bar, tints when content scrolls under it; ⋮ menu opens; Back returns to Favourites; bottom clears the system bar.
+  - Search: pill below the status bar; typing "s" → 4 results, card ends above the keyboard; keyboard closed → full list; Back → Library.
+  - No crashes in logcat.
+
+**Decided (Rajkumar):** commit on `spike/bridge` (no push).

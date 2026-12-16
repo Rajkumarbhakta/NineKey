@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,8 +24,10 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +35,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -39,7 +46,8 @@ import com.rkexus.ninekey.ui.components.GameArt
 import com.rkexus.ninekey.ui.components.GameTile
 import com.rkexus.ninekey.ui.components.LocalAppActions
 import com.rkexus.ninekey.ui.components.relativeTime
-import com.rkexus.ninekey.ui.components.ScreenTitle
+import com.rkexus.ninekey.ui.components.NineKeyLargeTopAppBar
+import com.rkexus.ninekey.ui.components.NineKeySnackbarHost
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 import com.rkexus.ninekey.ui.theme.NineKeyOverline
 
@@ -50,78 +58,107 @@ fun LibraryRouteScreen(
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    when (val s = state) {
-        LibraryUiState.Loading -> Box(Modifier.fillMaxSize())
-        LibraryUiState.Empty -> EmptyLibrary()
-        is LibraryUiState.Content -> LibraryContent(
-            state = s,
-            onSortChange = viewModel::setSort,
-            onOpenSearch = onOpenSearch,
-            onPlay = viewModel::play,
-            onOpenGame = onOpenGame,
-        )
-    }
+    LibraryScreen(
+        state = state,
+        onSortChange = viewModel::setSort,
+        onOpenSearch = onOpenSearch,
+        onPlay = viewModel::play,
+        onOpenGame = onOpenGame,
+    )
 }
 
+/** Library tab: large top app bar (title + sort), Import FAB, and the grid or the empty state. */
 @Composable
-fun LibraryContent(
-    state: LibraryUiState.Content,
+fun LibraryScreen(
+    state: LibraryUiState,
     onSortChange: (SortOrder) -> Unit,
     onOpenSearch: () -> Unit,
     onPlay: (Game) -> Unit,
     onOpenGame: (Game) -> Unit,
 ) {
     val import = LocalAppActions.current
-    Box(Modifier.fillMaxSize()) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 150.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 104.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            fullWidth {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ScreenTitle("Library", Modifier.weight(1f))
-                    SortButton(state.sort, onSortChange)
-                }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            NineKeyLargeTopAppBar(
+                title = "Library",
+                scrollBehavior = scrollBehavior,
+                actions = { if (state is LibraryUiState.Content) SortButton(state.sort, onSortChange) },
+            )
+        },
+        floatingActionButton = {
+            if (state is LibraryUiState.Content) {
+                ExtendedFloatingActionButton(
+                    onClick = import.importFiles,
+                    icon = { Icon(NineKeyIcons.Plus, contentDescription = null) },
+                    text = { Text("Import", style = MaterialTheme.typography.labelLarge) },
+                    shape = MaterialTheme.shapes.large,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.height(64.dp),
+                )
             }
-            fullWidth { SearchPill(count = state.games.size, onClick = onOpenSearch) }
-            state.continuePlaying?.let { game ->
-                fullWidth { ContinuePlayingCard(game, onOpen = { onOpenGame(game) }, onPlay = { onPlay(game) }) }
-            }
-            fullWidth {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("All games", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Text(
-                        state.sort.label,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            items(state.games, key = { it.key }) { game ->
-                GameTile(game = game, onClick = { onOpenGame(game) })
+        },
+        snackbarHost = { NineKeySnackbarHost() },
+    ) { innerPadding ->
+        when (state) {
+            LibraryUiState.Loading -> Box(Modifier.fillMaxSize())
+            LibraryUiState.Empty -> EmptyLibrary(innerPadding)
+            is LibraryUiState.Content -> LibraryContent(
+                state = state,
+                contentPadding = innerPadding,
+                onOpenSearch = onOpenSearch,
+                onPlay = onPlay,
+                onOpenGame = onOpenGame,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryContent(
+    state: LibraryUiState.Content,
+    contentPadding: PaddingValues,
+    onOpenSearch: () -> Unit,
+    onPlay: (Game) -> Unit,
+    onOpenGame: (Game) -> Unit,
+) {
+    val layoutDirection = LocalLayoutDirection.current
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 150.dp),
+        // Scaffold padding (app bar, system bars) + 16dp margins + room to scroll past the FAB.
+        contentPadding = PaddingValues(
+            start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
+            top = contentPadding.calculateTopPadding(),
+            end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
+            bottom = contentPadding.calculateBottomPadding() + 88.dp,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxSize().consumeWindowInsets(contentPadding),
+    ) {
+        fullWidth { SearchPill(count = state.games.size, onClick = onOpenSearch) }
+        state.continuePlaying?.let { game ->
+            fullWidth { ContinuePlayingCard(game, onOpen = { onOpenGame(game) }, onPlay = { onPlay(game) }) }
+        }
+        fullWidth {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("All games", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(
+                    state.sort.label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
-        ExtendedFloatingActionButton(
-            onClick = import.importFiles,
-            icon = { Icon(NineKeyIcons.Plus, contentDescription = null) },
-            text = { Text("Import", style = MaterialTheme.typography.labelLarge) },
-            shape = MaterialTheme.shapes.large,
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-                .height(64.dp),
-        )
+        items(state.games, key = { it.key }) { game ->
+            GameTile(game = game, onClick = { onOpenGame(game) })
+        }
     }
 }
 
