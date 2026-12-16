@@ -15,3 +15,6 @@ val TopLevelRoutes: Set<NavKey> = setOf(LibraryRoute, FavouritesRoute, SettingsR
 
 /** One game's page; [key] is the bridge's game key. */
 @Serializable data class GameDetailsRoute(val key: String) : NavKey
+
+/** Design 12 for one game, opened from its page; [iconPath] fills the preview where the game sits. */
+@Serializable data class KeypadEditorRoute(val key: String, val iconPath: String?) : NavKey

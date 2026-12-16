@@ -24,6 +24,9 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
 import com.rkexus.ninekey.bridge.data.GameMeta
 import com.rkexus.ninekey.bridge.data.GameMetaDao
+import com.rkexus.ninekey.bridge.data.KeypadJson
+import com.rkexus.ninekey.bridge.data.KeypadLayoutDao
+import com.rkexus.ninekey.bridge.data.KeypadLayoutRow
 import com.rkexus.ninekey.bridge.game.BridgeGameActivity
 import com.rkexus.ninekey.bridge.game.CoreGameSession
 import com.rkexus.ninekey.bridge.game.GameActivityClass
@@ -42,6 +45,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
@@ -67,6 +71,7 @@ import ru.woesss.j2me.jar.Descriptor
 internal class CoreBridge @Inject constructor(
     @ApplicationContext private val context: Context,
     private val metaDao: GameMetaDao,
+    private val keypadDao: KeypadLayoutDao,
     @GameActivityClass private val gameActivity: Class<out BridgeGameActivity>,
 ) : NineKeyBridge {
 
@@ -150,6 +155,7 @@ internal class CoreBridge @Inject constructor(
         if (withContext(Dispatchers.IO) { ProfilesManager.loadConfig(configDir(game.key)) == null }) {
             applyPreset(game.key, Preset.Auto)
         }
+        withContext(Dispatchers.IO) { useNineKeyKeypad(game.key) }
         metaDao.updateLastPlayed(game.key, System.currentTimeMillis())
         // What the core's Config.startApp does, but in NineKey's game screen (with the overlay).
         val intent = Intent(Intent.ACTION_DEFAULT, Uri.parse(Config.getAppDir() + game.key), activity, gameActivity)
@@ -159,8 +165,42 @@ internal class CoreBridge @Inject constructor(
         activity.startActivity(intent)
     }
 
+    /**
+     * NineKey draws its own keypad over the game, so the core's is switched off. Around the game
+     * NineKey shows its Night colour (design 10) unless the game was given a colour of its own.
+     */
+    private fun useNineKeyKeypad(key: String) {
+        val profile = ProfilesManager.loadConfig(configDir(key)) ?: return
+        if (!profile.showKeyboard && profile.screenBackgroundColor != CORE_BACKGROUND) return
+        profile.showKeyboard = false
+        if (profile.screenBackgroundColor == CORE_BACKGROUND) profile.screenBackgroundColor = NIGHT_BACKGROUND
+        ProfilesManager.saveConfig(profile)
+    }
+
     override fun openSession(activity: BridgeGameActivity): GameSession =
         CoreGameSession(activity, metaDao).also { activity.hooks = it }
+
+    override fun keypad(key: String?, orientation: KeypadOrientation): Flow<GameKeypad> {
+        val scope = key ?: KeypadLayoutRow.SHARED_SCOPE
+        val builtIn = KeypadLayout.default(orientation)
+        return keypadDao.observe(scope, orientation.name)
+            .map { rows ->
+                val own = rows.firstOrNull { it.scope == scope && scope != KeypadLayoutRow.SHARED_SCOPE }
+                val shared = rows.firstOrNull { it.scope == KeypadLayoutRow.SHARED_SCOPE }
+                val sharedLayout = shared?.let { KeypadJson.decode(it.json, builtIn) } ?: builtIn
+                val ownLayout = own?.let { KeypadJson.decode(it.json, sharedLayout) }
+                GameKeypad(ownLayout ?: sharedLayout, ownLayout = ownLayout != null)
+            }
+            .distinctUntilChanged()
+    }
+
+    override suspend fun saveKeypad(key: String?, orientation: KeypadOrientation, layout: KeypadLayout) {
+        keypadDao.save(KeypadLayoutRow(key ?: KeypadLayoutRow.SHARED_SCOPE, orientation.name, KeypadJson.encode(layout)))
+    }
+
+    override suspend fun resetKeypad(key: String?, orientation: KeypadOrientation) {
+        keypadDao.delete(key ?: KeypadLayoutRow.SHARED_SCOPE, orientation.name)
+    }
 
     override suspend fun launch(key: String): Boolean {
         // The key can come from a shortcut intent: only plain folder names inside the games folder.
@@ -331,6 +371,7 @@ internal class CoreBridge @Inject constructor(
             if (!keepSaves) FileUtils.deleteDirectory(File(Config.getDataDir(), game.key))
         }
         metaDao.delete(game.key)
+        keypadDao.deleteAll(game.key)
         val activity = host.value
         if (app != null && activity != null) {
             ViewModelProvider(activity)[AppListModel::class.java].appRepository.delete(app)
@@ -374,6 +415,10 @@ internal class CoreBridge @Inject constructor(
 
     private companion object {
         val GAME_EXTENSIONS = setOf("jar", "jad", "kjx")
+
+        /** The core's grey around the game, and NineKey's Night (design 10) that replaces it. */
+        const val CORE_BACKGROUND = 0xD0D0D0
+        const val NIGHT_BACKGROUND = 0x0B1611
 
         /** The core's screen size for a game with no settings. */
         const val DEFAULT_WIDTH = 240

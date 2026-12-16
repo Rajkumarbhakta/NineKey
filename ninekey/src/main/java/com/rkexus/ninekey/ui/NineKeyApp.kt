@@ -29,6 +29,8 @@ import com.rkexus.ninekey.navigation.rememberNavigationState
 import com.rkexus.ninekey.ui.components.AppActions
 import com.rkexus.ninekey.ui.components.LocalAppActions
 import com.rkexus.ninekey.navigation.GameDetailsRoute
+import com.rkexus.ninekey.navigation.KeypadEditorRoute
+import com.rkexus.ninekey.ui.keypad.KeypadEditor
 import com.rkexus.ninekey.ui.details.GameDetailsScreen
 import com.rkexus.ninekey.ui.components.LocalSnackbarHostState
 import com.rkexus.ninekey.ui.favourites.FavouritesScreen
@@ -112,7 +114,16 @@ fun NineKeyApp(appActions: AppActions, snackbarHostState: androidx.compose.mater
                                 onOpenGame = { navigator.navigate(GameDetailsRoute(it.key)) },
                             )
                         }
-                        entry<GameDetailsRoute> { GameDetailsScreen(key = it.key, onBack = navigator::goBack) }
+                        entry<GameDetailsRoute> {
+                            GameDetailsScreen(
+                                key = it.key,
+                                onBack = navigator::goBack,
+                                onEditKeypad = { game -> navigator.navigate(KeypadEditorRoute(game.key, game.iconPath)) },
+                            )
+                        }
+                        entry<KeypadEditorRoute> {
+                            KeypadEditor(gameKey = it.key, iconPath = it.iconPath, preview = null, onClose = navigator::goBack)
+                        }
                         entry<SettingsRoute> { SettingsScreen() }
                     },
                 ),

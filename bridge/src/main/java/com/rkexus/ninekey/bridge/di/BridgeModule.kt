@@ -5,7 +5,9 @@ import androidx.room.Room
 import com.rkexus.ninekey.bridge.CoreBridge
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.bridge.data.GameMetaDao
+import com.rkexus.ninekey.bridge.data.KeypadLayoutDao
 import com.rkexus.ninekey.bridge.data.MIGRATION_1_2
+import com.rkexus.ninekey.bridge.data.MIGRATION_2_3
 import com.rkexus.ninekey.bridge.data.NineKeyDatabase
 import dagger.Binds
 import dagger.Module
@@ -27,12 +29,15 @@ internal abstract class BridgeModule {
         @Singleton
         fun provideDatabase(@ApplicationContext context: Context): NineKeyDatabase =
             Room.databaseBuilder(context, NineKeyDatabase::class.java, "ninekey.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 // The game process writes play time; the library process must see it.
                 .enableMultiInstanceInvalidation()
                 .build()
 
         @Provides
         fun provideGameMetaDao(db: NineKeyDatabase): GameMetaDao = db.gameMetaDao()
+
+        @Provides
+        fun provideKeypadLayoutDao(db: NineKeyDatabase): KeypadLayoutDao = db.keypadLayoutDao()
     }
 }

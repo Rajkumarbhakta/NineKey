@@ -30,7 +30,7 @@ abstract class BridgeGameActivity : MicroActivity() {
     override fun setCurrent(displayable: Displayable?) {
         super.setCurrent(displayable)
         // Called on the game's thread when the game shows its first (or next) screen.
-        if (displayable != null) hooks?.onScreenShown()
+        if (displayable != null) hooks?.onScreenShown(displayable)
     }
 
     override fun onResume() {
@@ -50,7 +50,7 @@ abstract class BridgeGameActivity : MicroActivity() {
     }
 
     internal interface Hooks {
-        fun onScreenShown()
+        fun onScreenShown(displayable: Displayable)
         fun onActivityResumed()
         fun onActivityPaused()
         fun onFinishing()

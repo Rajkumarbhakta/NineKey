@@ -58,6 +58,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
@@ -72,9 +74,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.bridge.Filter
 import com.rkexus.ninekey.bridge.game.GameSession
-import com.rkexus.ninekey.bridge.game.KeypadEditMode
 import com.rkexus.ninekey.ui.components.GameArt
 import com.rkexus.ninekey.ui.gamesettings.GameSettingsSheet
+import com.rkexus.ninekey.ui.keypad.Keypad
+import com.rkexus.ninekey.ui.keypad.KeypadEditor
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -90,6 +93,7 @@ fun GameOverlay(
     session: GameSession,
     showMenuTip: Boolean,
     onMenuTipShown: () -> Unit,
+    registerEditorBack: ((() -> Unit)?) -> Unit,
     viewModel: GameOverlayViewModel = hiltViewModel<GameOverlayViewModel, GameOverlayViewModel.Factory>(
         key = "overlay:${session.key}",
         creationCallback = { it.create(session.key) },
@@ -108,7 +112,8 @@ fun GameOverlay(
     }
     val started = gameStarted && tipRead
     val paused by session.paused.collectAsStateWithLifecycle()
-    val keypadEdit by session.keypadEdit.collectAsStateWithLifecycle()
+    val editingKeypad by session.editingKeypad.collectAsStateWithLifecycle()
+    val keypadUsable by session.keypadUsable.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -117,7 +122,20 @@ fun GameOverlay(
     val safe = WindowInsets.safeDrawing
 
     Box(Modifier.fillMaxSize()) {
-        if (started && !paused && keypadEdit == null) {
+        if (started && keypadUsable && !editingKeypad) {
+            val keypad by (if (landscape) viewModel.landscapeKeypad else viewModel.portraitKeypad)
+                .collectAsStateWithLifecycle()
+            keypad?.let {
+                Keypad(
+                    layout = it,
+                    onPress = session::pressKey,
+                    onRelease = session::releaseKey,
+                    modifier = Modifier.fillMaxSize().windowInsetsPadding(safe),
+                )
+            }
+        }
+
+        if (started && !paused && !editingKeypad) {
             MenuButton(
                 compact = landscape,
                 onClick = session::pause,
@@ -125,18 +143,6 @@ fun GameOverlay(
                     .align(Alignment.TopEnd)
                     .windowInsetsPadding(safe.only(WindowInsetsSides.Top + WindowInsetsSides.End))
                     .padding(top = 12.dp, end = 12.dp),
-            )
-        }
-
-        keypadEdit?.let { mode ->
-            KeypadEditBar(
-                mode = mode,
-                onMode = session::editKeypad,
-                onDone = session::finishKeypadEdit,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(safe.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(top = 12.dp),
             )
         }
 
@@ -170,7 +176,6 @@ fun GameOverlay(
                 iconPath = session.iconPath,
                 playedMs = playedMs,
                 smooth = settings?.let { it.filter != Filter.None },
-                hasKeypad = session.hasKeypad,
                 onResume = session::resume,
                 onSmooth = viewModel::setSmooth,
                 onScreenshot = {
@@ -179,10 +184,23 @@ fun GameOverlay(
                         snackbar.showSnackbar(if (saved) "Screenshot saved to Pictures/NineKey" else "Couldn’t save the screenshot")
                     }
                 },
-                onEditKeypad = { session.editKeypad(KeypadEditMode.Move) },
+                onEditKeypad = session::openKeypadEditor,
                 onGameSettings = { showSettings = true },
                 onExit = session::exit,
                 modifier = Modifier.widthIn(max = 480.dp).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
+            )
+        }
+
+        if (editingKeypad) {
+            // The game's screen as it was, for the editor's preview (the game is held meanwhile).
+            var preview by remember { mutableStateOf<ImageBitmap?>(null) }
+            LaunchedEffect(Unit) { preview = session.snapshot()?.asImageBitmap() }
+            KeypadEditor(
+                gameKey = session.key,
+                iconPath = session.iconPath,
+                preview = preview,
+                onClose = session::closeKeypadEditor,
+                registerBack = registerEditorBack,
             )
         }
 
@@ -233,7 +251,6 @@ private fun PausedSheet(
     iconPath: String?,
     playedMs: Long,
     smooth: Boolean?,
-    hasKeypad: Boolean,
     onResume: () -> Unit,
     onSmooth: (Boolean) -> Unit,
     onScreenshot: () -> Unit,
@@ -291,7 +308,7 @@ private fun PausedSheet(
 
             Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.padding(vertical = 4.dp)) {
-                    MenuRow(NineKeyIcons.Keypad, "Edit keypad", enabled = hasKeypad, onClick = onEditKeypad)
+                    MenuRow(NineKeyIcons.Keypad, "Edit keypad", onClick = onEditKeypad)
                     MenuRow(NineKeyIcons.Filter, "Game settings", onClick = onGameSettings)
                     MenuRow(
                         NineKeyIcons.Exit,
@@ -424,75 +441,6 @@ private fun MenuRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )
-    }
-}
-
-/**
- * Keypad editing (the core's own edit modes until NineKey's keypad editor, design 12, exists):
- * Move / Resize as a connected button group, and Done.
- */
-@Composable
-private fun KeypadEditBar(
-    mode: KeypadEditMode,
-    onMode: (KeypadEditMode) -> Unit,
-    onDone: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shadowElevation = 6.dp,
-        modifier = modifier,
-    ) {
-        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                if (mode == KeypadEditMode.Move) "Drag keys to move them" else "Drag to resize the keys",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                    KeypadEditMode.entries.forEachIndexed { i, m ->
-                        ToggleButton(
-                            checked = m == mode,
-                            onCheckedChange = { onMode(m) },
-                            shapes = if (i == 0) {
-                                ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            } else {
-                                ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            },
-                            colors = ToggleButtonDefaults.colors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                // Pale, so the chosen mode stands apart from Done (Backlight).
-                                checkedContainerColor = MaterialTheme.colorScheme.secondary,
-                                checkedContentColor = MaterialTheme.colorScheme.onSecondary,
-                            ),
-                            modifier = Modifier.height(48.dp).semantics { role = Role.RadioButton },
-                        ) {
-                            Icon(
-                                if (m == KeypadEditMode.Move) NineKeyIcons.Move else NineKeyIcons.Resize,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(m.name, style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Button(
-                    onClick = onDone,
-                    colors = ButtonDefaults.buttonColors(),
-                    modifier = Modifier.height(48.dp),
-                ) {
-                    Icon(NineKeyIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Done", style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
     }
 }
 

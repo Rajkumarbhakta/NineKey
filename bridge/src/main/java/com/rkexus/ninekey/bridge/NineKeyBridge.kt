@@ -72,6 +72,18 @@ interface NineKeyBridge {
      */
     suspend fun addToHomeScreen(game: Game, launchIntent: Intent): Boolean
 
+    /**
+     * NineKey's keypad for a game ([key]) or the shared one all games start with (null key).
+     * A game without its own layout gets the shared one; emits again when either changes.
+     */
+    fun keypad(key: String?, orientation: KeypadOrientation): Flow<GameKeypad>
+
+    /** Saves the game's own layout ([key]), or the shared one (null key). */
+    suspend fun saveKeypad(key: String?, orientation: KeypadOrientation, layout: KeypadLayout)
+
+    /** A game goes back to the shared layout; the shared one (null key) back to NineKey's built-in one. */
+    suspend fun resetKeypad(key: String?, orientation: KeypadOrientation)
+
     /** In the game process: the running game, for the in-game overlay. Call once, in onCreate. */
     fun openSession(activity: BridgeGameActivity): GameSession
 }

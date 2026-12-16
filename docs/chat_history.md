@@ -321,3 +321,43 @@ A running log of every working session with Claude. Read this before starting a 
 - Selected keypad-edit mode uses the pale secondary colour (secondaryContainer equals the unselected colour in our theme).
 - Game icon on the Starting screen can appear a moment late in a cold game process (async decode).
 - Landscape Library (seen in passing): the Import FAB overlaps the Continue playing card — existed before this change.
+
+**Committed:** in-game overlay `ca0ee6b5` (on `spike/bridge`, no push).
+
+## 2026-12-16 — Session 2 (cont.): NineKey keypad + keypad editor
+
+**Asked:** "what's next in the plan?" → keypad editor (MVP). "build the keypad editor next".
+
+**Rajkumar decided**
+- **NineKey keypad**: NineKey draws its own keypad (design 10/13) in Compose and sends presses through the core's public `Canvas.postKeyPressed/Released/Repeated`; the core's keypad is switched off for games. The editor edits NineKey's keypad.
+- **Shared + per-game layouts**: one shared default; editing a game saves a copy for that game; Reset goes back to the shared one.
+- **Entry points**: Paused sheet "Edit keypad" (replaces the core's Move/Resize bar) and Game details "Controls" row.
+- **Diagonals**: slide on the D-pad; between two arrows presses both.
+
+**Decided by me (within those choices; tell me if you want otherwise)**
+- The game area is not resized: the game keeps the core's placement (top in portrait, centred in landscape) and the keypad draws over it.
+- Key positions are stored in dp from the nearest screen edges (inside the safe area), so a layout fits other screen sizes.
+- Each key takes touches only on itself; everything else still reaches the game.
+- Keypad hidden on non-game screens (forms/lists the core shows); held keys are released then.
+- D-pad: OK in the middle (≈30dp × size), arrows 60° wide, diagonals 30°.
+- Repeat while held like the core's keypad (first after 400 ms); vibration uses the game's vibration setting.
+- Around the game NineKey shows Night instead of the core's grey (only when the game still has the core's default colour).
+- Landscape phones: the editor puts tabs + panel on the left, the screen in the middle, a vertical floating toolbar on the right and Done by the title (design 12 only shows portrait).
+
+### Built
+- **Bridge:** `Keypad.kt` (`GameKey`, `KeypadKey`, `KeyPlacement`, `KeypadLayout` with portrait/landscape defaults from designs 10/13, `GameKeypad`); Room table `keypad_layout` (scope = game key or "" for shared, orientation, JSON) + DAO + **migration 2→3**; `NineKeyBridge.keypad/saveKeypad/resetKeypad`; `launch` switches off the core keypad (`showKeyboard = false`) and sets the Night background; removing a game deletes its layouts. `GameSession`: `pressKey/releaseKey` (repeat + vibration), `keypadUsable` (only on game screens), `openKeypadEditor/closeKeypadEditor` (game held while editing), `snapshot()` for the preview. The core edit-mode API is gone.
+- **App:** `ui/keypad/KeyFaces.kt` (number, soft and D-pad faces, pressed states), `Keypad.kt` (playing keypad, multi-touch, D-pad slide), `KeypadEditor.kt` + `KeypadEditorViewModel.kt` (design 12: X with discard confirm, Portrait/Landscape connected tabs, selected-key panel with Size 50–200 % and Opacity 20–100 %, "All keys" opacity, scaled screen with the game faded at 35 %, tap to select, drag to move, 8dp snap, dashed outline + dots, M3E floating toolbar Undo · Snap · Opacity · Reset · Done).
+- Overlay: keypad layer, editor over the paused game (Back → editor, asks if changed); old Move/Resize bar removed. Game details: Controls row opens the editor (`KeypadEditorRoute`, preview uses the game's icon). New icon: Opacity.
+
+### Checked (phone R9ZY30X6A8H, FIFA 16)
+- Portrait/landscape keypad as designs 10/13; → / ↓ / soft keys reach the game; diagonal press lights ↑+→; pressed states show.
+- Editor from the Paused sheet: preview shows the game's real screen; select key 5, drag, Size 145 %, Done → keypad in game changed.
+- Editor from Game details: icon preview, both tabs; Reset → shared layout, Undo, X asks "Discard keypad changes?"; Reset + Done removed the game's own layout.
+- Landscape editor (new layout), Back with changes asks, Discard keeps the old layout.
+- DB upgrade from v2 on the phone worked; no crashes.
+
+**Open points**
+- Not yet checked: touches between keys reaching a game that uses touch (FIFA ignores touch).
+- Holding a key repeats via the core's "key repeated" call; FIFA's menu ignores repeats (same as with the core's keypad).
+- No screen yet to edit the **shared** default layout (would fit in App settings later).
+- Games that need the core's extra keys (A/B/C/D, menu keys) have no key on NineKey's keypad yet.

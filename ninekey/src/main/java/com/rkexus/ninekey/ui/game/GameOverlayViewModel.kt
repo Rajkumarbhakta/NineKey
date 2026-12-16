@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rkexus.ninekey.bridge.Filter
 import com.rkexus.ninekey.bridge.GameSettings
+import com.rkexus.ninekey.bridge.KeypadLayout
+import com.rkexus.ninekey.bridge.KeypadOrientation
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -11,10 +13,11 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** The Paused sheet's Smooth switch: the game's screen filter, saved like any settings change. */
+/** The overlay's data: the Smooth switch (screen filter, saved like any settings change) and the keypad layouts. */
 @HiltViewModel(assistedFactory = GameOverlayViewModel.Factory::class)
 class GameOverlayViewModel @AssistedInject constructor(
     @Assisted private val key: String,
@@ -27,6 +30,14 @@ class GameOverlayViewModel @AssistedInject constructor(
     }
 
     val settings: StateFlow<GameSettings?> = bridge.settings(key)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The game's keypad (its own, or the shared one) for each orientation. */
+    val portraitKeypad: StateFlow<KeypadLayout?> = keypad(KeypadOrientation.Portrait)
+    val landscapeKeypad: StateFlow<KeypadLayout?> = keypad(KeypadOrientation.Landscape)
+
+    private fun keypad(orientation: KeypadOrientation) = bridge.keypad(key, orientation)
+        .map { it.layout }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Smooth on = xBR (basic smoothing where xBR can't run); off = crisp pixels. Applied on Resume. */

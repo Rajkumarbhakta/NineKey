@@ -1,6 +1,7 @@
 package com.rkexus.ninekey.ui.details
 
 import android.text.format.Formatter
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,6 +73,7 @@ import java.util.Date
 fun GameDetailsScreen(
     key: String,
     onBack: () -> Unit,
+    onEditKeypad: (Game) -> Unit,
     viewModel: GameDetailsViewModel = hiltViewModel<GameDetailsViewModel, GameDetailsViewModel.Factory>(
         key = key,
         creationCallback = { it.create(key) },
@@ -97,6 +99,7 @@ fun GameDetailsScreen(
                 onBack = onBack,
                 onPlay = { viewModel.play(s.game) },
                 onOpenSettings = { showSettings = true },
+                onEditKeypad = { onEditKeypad(s.game) },
                 onToggleFavourite = { viewModel.toggleFavourite(s.game) },
                 onAddToHomeScreen = { viewModel.addToHomeScreen(s.game, actions.gameShortcutIntent(s.game.key)) },
                 onRemove = { keepSaves ->
@@ -118,6 +121,7 @@ fun GameDetailsContent(
     onBack: () -> Unit,
     onPlay: () -> Unit,
     onOpenSettings: () -> Unit,
+    onEditKeypad: () -> Unit,
     onToggleFavourite: () -> Unit,
     onAddToHomeScreen: () -> Unit,
     onRemove: (keepSaves: Boolean) -> Unit,
@@ -139,7 +143,7 @@ fun GameDetailsContent(
         },
         snackbarHost = { NineKeySnackbarHost() },
     ) { innerPadding ->
-        DetailsBody(game, details, preset, innerPadding, onPlay, onOpenSettings)
+        DetailsBody(game, details, preset, innerPadding, onPlay, onOpenSettings, onEditKeypad)
     }
     if (confirmRemove) {
         RemoveDialog(
@@ -158,6 +162,7 @@ private fun DetailsBody(
     contentPadding: PaddingValues,
     onPlay: () -> Unit,
     onOpenSettings: () -> Unit,
+    onEditKeypad: () -> Unit,
 ) {
     Column(
         Modifier
@@ -188,7 +193,7 @@ private fun DetailsBody(
         )
         PlayRow(onPlay, onOpenSettings, Modifier.padding(top = 24.dp))
         StatsRow(game, preset, onOpenSettings, Modifier.padding(top = 16.dp))
-        InfoCard(details, Modifier.padding(top = 16.dp, bottom = 24.dp))
+        InfoCard(details, onEditKeypad, Modifier.padding(top = 16.dp, bottom = 24.dp))
     }
 }
 
@@ -314,7 +319,7 @@ private fun StatText(value: String, label: String) {
 }
 
 @Composable
-private fun InfoCard(details: GameDetails?, modifier: Modifier = Modifier) {
+private fun InfoCard(details: GameDetails?, onEditKeypad: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val file = details?.let {
         buildList {
@@ -328,7 +333,7 @@ private fun InfoCard(details: GameDetails?, modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(vertical = 8.dp)) {
-            InfoRow(NineKeyIcons.Keypad, "Controls", "Coming soon", enabled = false)
+            InfoRow(NineKeyIcons.Keypad, "Controls", "Edit the on-screen keypad", onClick = onEditKeypad)
             InfoRow(NineKeyIcons.Info, "File", file)
             InfoRow(NineKeyIcons.Alert, "Compatibility", "Coming soon", enabled = false)
         }
@@ -336,11 +341,12 @@ private fun InfoCard(details: GameDetails?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun InfoRow(icon: ImageVector, title: String, subtitle: String, enabled: Boolean = true) {
+private fun InfoRow(icon: ImageVector, title: String, subtitle: String, enabled: Boolean = true, onClick: (() -> Unit)? = null) {
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 72.dp)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -350,6 +356,10 @@ private fun InfoRow(icon: ImageVector, title: String, subtitle: String, enabled:
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (onClick != null) {
+            Spacer(Modifier.weight(1f))
+            Icon(NineKeyIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
     }
 }

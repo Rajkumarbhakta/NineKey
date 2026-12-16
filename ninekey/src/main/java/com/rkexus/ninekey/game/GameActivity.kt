@@ -26,6 +26,9 @@ class GameActivity : BridgeGameActivity() {
 
     private var session: GameSession? = null
 
+    /** The keypad editor's Back handling while it is open (the core sends Back here, not to the dispatcher). */
+    private var editorBack: (() -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The core finishes in onCreate when the game can't be loaded.
@@ -46,6 +49,7 @@ class GameActivity : BridgeGameActivity() {
                         session = session,
                         showMenuTip = showTip,
                         onMenuTipShown = { prefs.edit().putBoolean(KEY_MENU_TIP_SEEN, true).apply() },
+                        registerEditorBack = { editorBack = it },
                     )
                 }
             }
@@ -57,11 +61,11 @@ class GameActivity : BridgeGameActivity() {
         onBackPressedDispatcher.addCallback(this) { onMenuRequested() }
     }
 
-    /** Back / Menu / keypad menu key: finish keypad editing, close the menu, or open it. */
+    /** Back / Menu key: leave the keypad editor (asking first if changed), close the menu, or open it. */
     override fun onMenuRequested() {
         val session = session ?: return
         when {
-            session.keypadEdit.value != null -> session.finishKeypadEdit()
+            session.editingKeypad.value -> editorBack?.invoke() ?: session.closeKeypadEditor()
             session.paused.value -> session.resume()
             else -> session.pause()
         }

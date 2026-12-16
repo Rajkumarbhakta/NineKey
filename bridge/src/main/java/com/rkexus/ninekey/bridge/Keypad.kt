@@ -1,0 +1,140 @@
+package com.rkexus.ninekey.bridge
+
+/** A key the game understands (the phone keys of the time). */
+enum class GameKey {
+    Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9,
+    Star, Pound,
+    SoftLeft, SoftRight,
+    Up, Down, Left, Right,
+
+    /** The D-pad's middle (OK / fire). */
+    Fire,
+}
+
+/** The pieces of NineKey's on-screen keypad; each can be moved, sized and faded on its own. */
+enum class KeypadKey(
+    /** The key the piece presses; null for the D-pad, which presses one or two directions or OK. */
+    val gameKey: GameKey?,
+    val label: String,
+    /** The letters printed under the number, as on the phones. */
+    val letters: String? = null,
+) {
+    Num1(GameKey.Num1, "1"),
+    Num2(GameKey.Num2, "2", "abc"),
+    Num3(GameKey.Num3, "3", "def"),
+    Num4(GameKey.Num4, "4", "ghi"),
+    Num5(GameKey.Num5, "5", "jkl"),
+    Num6(GameKey.Num6, "6", "mno"),
+    Num7(GameKey.Num7, "7", "pqrs"),
+    Num8(GameKey.Num8, "8", "tuv"),
+    Num9(GameKey.Num9, "9", "wxyz"),
+    Star(GameKey.Star, "*"),
+    Num0(GameKey.Num0, "0", "+"),
+    Pound(GameKey.Pound, "#"),
+    SoftLeft(GameKey.SoftLeft, "Left soft"),
+    SoftRight(GameKey.SoftRight, "Right soft"),
+    DPad(null, "D-pad");
+
+    /** Size at 100 %, in dp (design 10). */
+    val baseWidthDp: Float
+        get() = when (this) {
+            DPad -> 156f
+            SoftLeft, SoftRight -> 104f
+            else -> 52f
+        }
+
+    val baseHeightDp: Float
+        get() = when (this) {
+            DPad -> 156f
+            else -> 40f
+        }
+}
+
+enum class KeypadOrientation { Portrait, Landscape }
+
+/**
+ * Where one key sits. The centre is measured in dp from the screen edges it is nearest to
+ * (left or right, top or bottom), so a layout keeps its shape on taller or wider phones.
+ */
+data class KeyPlacement(
+    val key: KeypadKey,
+    val x: Float,
+    val fromRight: Boolean,
+    val y: Float,
+    val fromBottom: Boolean,
+    /** 1 = 100 %. */
+    val scale: Float = 1f,
+    /** 0..1. */
+    val opacity: Float = 1f,
+) {
+    /** The key's centre in an area of [width] × [height] dp. */
+    fun centerIn(width: Float, height: Float): Pair<Float, Float> =
+        (if (fromRight) width - x else x) to (if (fromBottom) height - y else y)
+
+    val widthDp: Float get() = key.baseWidthDp * scale
+    val heightDp: Float get() = key.baseHeightDp * scale
+
+    /** The same key with its centre at ([cx], [cy]) in a [width] × [height] dp area. */
+    fun movedTo(cx: Float, cy: Float, width: Float, height: Float): KeyPlacement {
+        val right = cx > width / 2
+        val bottom = cy > height / 2
+        return copy(
+            x = if (right) width - cx else cx,
+            fromRight = right,
+            y = if (bottom) height - cy else cy,
+            fromBottom = bottom,
+        )
+    }
+
+    companion object {
+        const val MIN_SCALE = 0.5f
+        const val MAX_SCALE = 2f
+        const val MIN_OPACITY = 0.2f
+    }
+}
+
+/** NineKey's keypad for one orientation. */
+data class KeypadLayout(val keys: List<KeyPlacement>) {
+    fun placement(key: KeypadKey): KeyPlacement? = keys.firstOrNull { it.key == key }
+
+    fun replace(placement: KeyPlacement): KeypadLayout =
+        KeypadLayout(keys.map { if (it.key == placement.key) placement else it })
+
+    companion object {
+        /** Built-in layouts (designs 10 and 13), measured inside the screen's safe area. */
+        fun default(orientation: KeypadOrientation): KeypadLayout = when (orientation) {
+            KeypadOrientation.Portrait -> KeypadLayout(
+                numberGrid(columnsFromRight = listOf(162f, 102f, 42f), rowsFromBottom = listOf(188f, 140f, 92f, 44f)) +
+                    listOf(
+                        KeyPlacement(KeypadKey.SoftLeft, 68f, false, 234f, true),
+                        KeyPlacement(KeypadKey.SoftRight, 68f, true, 234f, true),
+                        KeyPlacement(KeypadKey.DPad, 90f, false, 120f, true),
+                    ),
+            )
+            KeypadOrientation.Landscape -> KeypadLayout(
+                numberGrid(columnsFromRight = listOf(154f, 94f, 34f), rowsFromBottom = listOf(172f, 124f, 76f, 28f)) +
+                    listOf(
+                        KeyPlacement(KeypadKey.SoftLeft, 64f, false, 32f, false),
+                        // Leaves room for the round pause button in the top right corner.
+                        KeyPlacement(KeypadKey.SoftRight, 116f, true, 32f, false),
+                        KeyPlacement(KeypadKey.DPad, 86f, false, 110f, true),
+                    ),
+            )
+        }
+
+        private fun numberGrid(columnsFromRight: List<Float>, rowsFromBottom: List<Float>): List<KeyPlacement> {
+            val grid = listOf(
+                KeypadKey.Num1, KeypadKey.Num2, KeypadKey.Num3,
+                KeypadKey.Num4, KeypadKey.Num5, KeypadKey.Num6,
+                KeypadKey.Num7, KeypadKey.Num8, KeypadKey.Num9,
+                KeypadKey.Star, KeypadKey.Num0, KeypadKey.Pound,
+            )
+            return grid.mapIndexed { i, key ->
+                KeyPlacement(key, columnsFromRight[i % 3], true, rowsFromBottom[i / 3], true)
+            }
+        }
+    }
+}
+
+/** A game's keypad for one orientation, and whether it is the game's own or the shared one. */
+data class GameKeypad(val layout: KeypadLayout, val ownLayout: Boolean)

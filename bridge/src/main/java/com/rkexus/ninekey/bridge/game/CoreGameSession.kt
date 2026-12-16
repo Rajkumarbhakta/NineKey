@@ -13,6 +13,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import com.rkexus.ninekey.bridge.GameKey
 import com.rkexus.ninekey.bridge.data.GameMetaDao
 import java.io.File
 import java.text.SimpleDateFormat
@@ -21,7 +22,7 @@ import java.util.Locale
 import javax.microedition.lcdui.Canvas
 import javax.microedition.lcdui.Display
 import javax.microedition.lcdui.event.CanvasEvent
-import javax.microedition.lcdui.keyboard.VirtualKeyboard
+import javax.microedition.lcdui.Displayable
 import javax.microedition.util.ContextHolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +43,7 @@ import ru.playsoftware.j2meloader.util.Constants
  * - hold/release: the same hide/show events the core sends when the app leaves the screen
  * - live picture changes: the core's static picture settings, read again when the drawing
  *   surface is recreated
- * - keypad editing: the core's own layout edit modes
+ * - NineKey's keypad: key presses posted to the game's screen like the core's keypad does
  */
 internal class CoreGameSession(
     private val activity: BridgeGameActivity,
@@ -58,16 +59,26 @@ internal class CoreGameSession(
     override val started: StateFlow<Boolean> = _started.asStateFlow()
     private val _paused = MutableStateFlow(false)
     override val paused: StateFlow<Boolean> = _paused.asStateFlow()
-    private val _keypadEdit = MutableStateFlow<KeypadEditMode?>(null)
-    override val keypadEdit: StateFlow<KeypadEditMode?> = _keypadEdit.asStateFlow()
-
-    override val hasKeypad: Boolean get() = ContextHolder.getVk() != null
+    private val _editingKeypad = MutableStateFlow(false)
+    override val editingKeypad: StateFlow<Boolean> = _editingKeypad.asStateFlow()
+    private val _keypadUsable = MutableStateFlow(false)
+    override val keypadUsable: StateFlow<Boolean> = _keypadUsable.asStateFlow()
 
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
 
     /** The picture settings the game is drawn with right now. */
-    private var appliedPicture: Picture? = loadProfile()?.let(::Picture)
+    private var appliedPicture: Picture? = null
+
+    /** The game's "short buzz on key press" setting. */
+    @Volatile private var vibrateOnKey = false
+
+    init {
+        loadProfile()?.let {
+            appliedPicture = Picture(it)
+            vibrateOnKey = it.vkFeedback
+        }
+    }
 
     // --- Hold / release ------------------------------------------------------------------
 
@@ -87,6 +98,7 @@ internal class CoreGameSession(
     }
 
     private fun hold() {
+        releaseAllKeys()
         if (!held) {
             held = true
             watchSurface()
@@ -97,7 +109,7 @@ internal class CoreGameSession(
     }
 
     private fun release() {
-        if (_paused.value || _keypadEdit.value != null) return
+        if (_paused.value || _editingKeypad.value) return
         held = false
         if (applyPictureIfChanged()) {
             // The surface coming back sends the game its show event.
@@ -146,6 +158,8 @@ internal class CoreGameSession(
     /** Hands changed picture settings to the core. Returns true if anything changed. */
     private fun applyPictureIfChanged(): Boolean {
         val profile = loadProfile() ?: return false
+        // The settings sheet may have changed it while the game was held.
+        vibrateOnKey = profile.vkFeedback
         val picture = Picture(profile)
         if (picture == appliedPicture) return false
         appliedPicture = picture
@@ -206,27 +220,55 @@ internal class CoreGameSession(
         return true
     }
 
-    // --- Keypad editing ------------------------------------------------------------------
+    // --- NineKey's keypad -------------------------------------------------------------
 
-    override fun editKeypad(mode: KeypadEditMode) {
-        val vk = ContextHolder.getVk() ?: return
-        vk.setLayoutEditMode(
-            if (mode == KeypadEditMode.Move) VirtualKeyboard.LAYOUT_KEYS else VirtualKeyboard.LAYOUT_SCALES,
-        )
-        _keypadEdit.value = mode
+    /** Keys held down right now, each with its repeat timer. */
+    private val heldKeys = mutableMapOf<GameKey, Runnable>()
+
+    override fun pressKey(key: GameKey) {
+        if (held) return
+        val canvas = activity.current as? Canvas ?: return
+        if (heldKeys.containsKey(key)) return
+        if (vibrateOnKey) ContextHolder.vibrateKey(KEY_FEEDBACK_MS)
+        canvas.postKeyPressed(key.code)
+        // Same timing as the core's keypad: first repeat after 400 ms, then faster.
+        val repeat = object : Runnable {
+            var count = 0
+            override fun run() {
+                (activity.current as? Canvas)?.postKeyRepeated(key.code)
+                main.postDelayed(this, REPEAT_INTERVALS.getOrElse(count++) { REPEAT_FAST_MS })
+            }
+        }
+        heldKeys[key] = repeat
+        main.postDelayed(repeat, REPEAT_FIRST_MS)
+    }
+
+    override fun releaseKey(key: GameKey) {
+        val repeat = heldKeys.remove(key) ?: return
+        main.removeCallbacks(repeat)
+        (activity.current as? Canvas)?.postKeyReleased(key.code)
+    }
+
+    private fun releaseAllKeys() {
+        heldKeys.keys.toList().forEach(::releaseKey)
+    }
+
+    override fun openKeypadEditor() {
+        if (_editingKeypad.value) return
+        _editingKeypad.value = true
         _paused.value = false
         hold()
     }
 
-    override fun finishKeypadEdit() {
-        if (_keypadEdit.value == null) return
-        ContextHolder.getVk()?.let { vk ->
-            vk.setLayoutEditMode(VirtualKeyboard.LAYOUT_EOF)
-            // What the core's "save layout" confirmation does.
-            vk.onLayoutChanged(VirtualKeyboard.TYPE_CUSTOM)
-        }
-        _keypadEdit.value = null
+    override fun closeKeypadEditor() {
+        if (!_editingKeypad.value) return
+        _editingKeypad.value = false
         release()
+    }
+
+    override suspend fun snapshot(): Bitmap? = withContext(Dispatchers.IO) {
+        val canvas = activity.current as? Canvas ?: return@withContext null
+        runCatching { canvas.screenShot.blockingGet() }.getOrNull()
     }
 
     // --- Exit ----------------------------------------------------------------------------
@@ -284,7 +326,12 @@ internal class CoreGameSession(
 
     // --- Activity hooks ------------------------------------------------------------------
 
-    override fun onScreenShown() {
+    override fun onScreenShown(displayable: Displayable) {
+        val drawn = displayable is Canvas
+        if (_keypadUsable.value != drawn) {
+            if (!drawn) main.post(::releaseAllKeys)
+            _keypadUsable.value = drawn
+        }
         if (_started.value) return
         _started.value = true
         updateClock()
@@ -319,6 +366,12 @@ internal class CoreGameSession(
         const val PICTURES_FOLDER = "NineKey"
         private const val CHECKPOINT_MS = 30_000L
         private const val SURFACE_RESTART_MS = 100L
+
+        /** The core keypad's key feedback and repeat timing. */
+        private const val KEY_FEEDBACK_MS = 50
+        private const val REPEAT_FIRST_MS = 400L
+        private val REPEAT_INTERVALS = longArrayOf(200, 400, 128, 128, 128, 128, 128)
+        private const val REPEAT_FAST_MS = 80L
     }
 }
 
@@ -337,6 +390,30 @@ private data class Picture(
         p.shader?.vertex, p.shader?.fragment, p.shader?.values?.toList(),
     )
 }
+
+/** The core's key codes ([Canvas] constants); the core maps them to the game's own codes. */
+private val GameKey.code: Int
+    get() = when (this) {
+        GameKey.Num0 -> Canvas.KEY_NUM0
+        GameKey.Num1 -> Canvas.KEY_NUM1
+        GameKey.Num2 -> Canvas.KEY_NUM2
+        GameKey.Num3 -> Canvas.KEY_NUM3
+        GameKey.Num4 -> Canvas.KEY_NUM4
+        GameKey.Num5 -> Canvas.KEY_NUM5
+        GameKey.Num6 -> Canvas.KEY_NUM6
+        GameKey.Num7 -> Canvas.KEY_NUM7
+        GameKey.Num8 -> Canvas.KEY_NUM8
+        GameKey.Num9 -> Canvas.KEY_NUM9
+        GameKey.Star -> Canvas.KEY_STAR
+        GameKey.Pound -> Canvas.KEY_POUND
+        GameKey.SoftLeft -> Canvas.KEY_SOFT_LEFT
+        GameKey.SoftRight -> Canvas.KEY_SOFT_RIGHT
+        GameKey.Up -> Canvas.KEY_UP
+        GameKey.Down -> Canvas.KEY_DOWN
+        GameKey.Left -> Canvas.KEY_LEFT
+        GameKey.Right -> Canvas.KEY_RIGHT
+        GameKey.Fire -> Canvas.KEY_FIRE
+    }
 
 private fun View.findSurface(): SurfaceView? = when (this) {
     is SurfaceView -> this

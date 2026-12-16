@@ -1,5 +1,7 @@
 package com.rkexus.ninekey.bridge.game
 
+import android.graphics.Bitmap
+import com.rkexus.ninekey.bridge.GameKey
 import kotlinx.coroutines.flow.StateFlow
 
 /** The running game, as the in-game overlay sees it. Lives in the game process. */
@@ -15,11 +17,14 @@ interface GameSession {
     /** True while the pause menu holds the game. */
     val paused: StateFlow<Boolean>
 
-    /** The keypad edit mode while the keypad is being edited, else null. */
-    val keypadEdit: StateFlow<KeypadEditMode?>
+    /** True while NineKey's keypad editor is open; the game is held meanwhile. */
+    val editingKeypad: StateFlow<Boolean>
 
-    /** Whether the game has an on-screen keypad to edit. */
-    val hasKeypad: Boolean
+    /**
+     * True while the game shows a screen it draws itself, where NineKey's keypad works. Menus
+     * some games build from standard lists and forms are the core's own screens, without it.
+     */
+    val keypadUsable: StateFlow<Boolean>
 
     /** Time played in this session: only while the game is on screen and not paused. */
     fun playedMs(): Long
@@ -36,20 +41,20 @@ interface GameSession {
     /** Saves the game screen to Pictures/NineKey. Returns false if it couldn't. */
     suspend fun takeScreenshot(): Boolean
 
-    /** Starts (or switches) keypad editing; the game stays held while editing. */
-    fun editKeypad(mode: KeypadEditMode)
+    /** The game's screen as it looks now (for the keypad editor's preview), or null. */
+    suspend fun snapshot(): Bitmap?
 
-    /** Saves the edited keypad layout and lets the game run again. */
-    fun finishKeypadEdit()
+    /** Presses a key in the game (from NineKey's keypad); held keys repeat like the core's keypad. */
+    fun pressKey(key: GameKey)
+
+    fun releaseKey(key: GameKey)
+
+    /** Holds the game while the keypad editor is open. */
+    fun openKeypadEditor()
+
+    /** Lets the game run again after the keypad editor closes. */
+    fun closeKeypadEditor()
 
     /** Closes the game the way the core does (the game may save on the way out). */
     fun exit()
-}
-
-enum class KeypadEditMode {
-    /** Drag keys to new places. */
-    Move,
-
-    /** Change the size of key groups. */
-    Resize,
 }
