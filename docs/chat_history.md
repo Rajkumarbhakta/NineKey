@@ -166,3 +166,27 @@ A running log of every working session with Claude. Read this before starting a 
 ### Notes / next
 - Play time not tracked yet (needs a signal from the `:midlet` process).
 - Still to do: update the plan text (design wins over the floating toolbar); the core's exit dialog and "J2ME Loader" document-provider name (guardrail 3).
+
+**Committed:** Library shell `cb9cfb74` (on `spike/bridge`, no push).
+
+---
+
+## 2026-12-16 — Session 1 (cont.): Game details
+
+**Decisions (Rajkumar)**
+- Features not built yet (Preset stat, Game settings button / settings sheet, Controls, Compatibility) are **shown disabled** ("Coming soon" / "Soon").
+- **Tile tap opens Game details**; Play is on Game details and the Continue playing card. Long-press favourite removed.
+- **Time played: hidden** until it can be measured precisely from the game process (no approximate timing).
+- ⋮ menu: **Remove game** and **Add to home screen**.
+
+### Built
+- Bridge: `details(key)` → `GameDetails` (installed size, import date, MIDP profile from the manifest, screen size from the game's config); `remove(game, keepSaves)` (installed files + config, saves only if not kept, NineKey data, core list; the imported file is never touched); `addToHomeScreen(game, intent)` (pinned shortcut, crisp adaptive icon); `launch(key)` for shortcuts (only plain folder names are accepted).
+- `ui/details/`: `GameDetailsScreen` + Hilt assisted `GameDetailsViewModel`. Back / heart / ⋮, 184dp art, title, "vendor · version · 240×320 · MIDP 2.0", Play pill + disabled settings button, stats (Last played, Preset disabled), card (Controls disabled, File, Compatibility disabled), Remove dialog from design 15 with "Keep saved progress".
+- `NineKeyActivity` handles the shortcut intent (`com.rkexus.ninekey.action.PLAY_GAME`), starting the game with the library underneath.
+- Search results, tiles and favourites open Game details; empty Favourites text back to the design's ("Tap the heart on a game's page…").
+- "Just now" instead of "0 min ago".
+
+### Verified on phone R9ZY30X6A8H
+- Game details shows real data (Gameloft SA · v1.1.1 · 240×320 · MIDP 2.0, 569 kB, imported 16 Dec 2026); heart toggles; menu opens.
+- Remove dialog opened and cancelled on Diamond Rush. Real removal tested on a throwaway copy of its folder: game, config and save folders deleted, library back to 1, page closed. "Keep saved progress" path not run separately.
+- Add to home screen shows the launcher's pin prompt (cancelled, nothing added). Shortcut intent simulated with `am start`: starts the game; a bad key ("../configs") is refused with a message.

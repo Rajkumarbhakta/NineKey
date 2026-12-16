@@ -48,11 +48,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.bridge.Game
 import com.rkexus.ninekey.ui.components.GameArt
-import com.rkexus.ninekey.ui.components.LocalImportActions
+import com.rkexus.ninekey.ui.components.LocalAppActions
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 
 @Composable
-fun SearchScreen(onBack: () -> Unit, viewModel: SearchViewModel = hiltViewModel()) {
+fun SearchScreen(onBack: () -> Unit, onOpenGame: (Game) -> Unit, viewModel: SearchViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val query by viewModel.queryText.collectAsStateWithLifecycle()
     val focus = remember { FocusRequester() }
@@ -119,7 +119,7 @@ fun SearchScreen(onBack: () -> Unit, viewModel: SearchViewModel = hiltViewModel(
             ) {
                 LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
                     items(state.results, key = { it.key }) { game ->
-                        ResultRow(game, state.query.trim(), onClick = { viewModel.play(game) })
+                        ResultRow(game, state.query.trim(), onClick = { onOpenGame(game) })
                     }
                 }
             }
@@ -195,7 +195,7 @@ private fun highlight(text: String, query: String, color: androidx.compose.ui.gr
 
 @Composable
 private fun NoResults(query: String) {
-    val import = LocalImportActions.current
+    val import = LocalAppActions.current
     Column(
         Modifier
             .padding(start = 24.dp, end = 24.dp, top = 40.dp)

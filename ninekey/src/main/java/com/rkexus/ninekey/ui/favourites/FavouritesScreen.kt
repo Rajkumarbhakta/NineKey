@@ -38,7 +38,11 @@ import com.rkexus.ninekey.ui.components.ScreenTitle
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 
 @Composable
-fun FavouritesScreen(onBrowseLibrary: () -> Unit, viewModel: FavouritesViewModel = hiltViewModel()) {
+fun FavouritesScreen(
+    onBrowseLibrary: () -> Unit,
+    onOpenGame: (com.rkexus.ninekey.bridge.Game) -> Unit,
+    viewModel: FavouritesViewModel = hiltViewModel(),
+) {
     val favourites by viewModel.favourites.collectAsStateWithLifecycle()
     val games = favourites ?: return Box(Modifier.fillMaxSize())
     if (games.isEmpty()) {
@@ -56,7 +60,7 @@ fun FavouritesScreen(onBrowseLibrary: () -> Unit, viewModel: FavouritesViewModel
             ScreenTitle("Favourites", Modifier.padding(top = 20.dp, bottom = 4.dp))
         }
         items(games, key = { it.key }) { game ->
-            GameTile(game, onClick = { viewModel.play(game) }, onLongClick = { viewModel.toggleFavourite(game) })
+            GameTile(game, onClick = { onOpenGame(game) })
         }
     }
 }
@@ -88,7 +92,7 @@ private fun NoFavourites(onBrowseLibrary: () -> Unit) {
                 modifier = Modifier.padding(top = 8.dp),
             )
             Text(
-                "Long-press a game in your library to keep it here, one tap from playing.",
+                "Tap the heart on a game\u2019s page to keep it here, one tap from playing.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

@@ -27,8 +27,10 @@ import com.rkexus.ninekey.navigation.SearchRoute
 import com.rkexus.ninekey.navigation.SettingsRoute
 import com.rkexus.ninekey.navigation.TopLevelRoutes
 import com.rkexus.ninekey.navigation.rememberNavigationState
-import com.rkexus.ninekey.ui.components.ImportActions
-import com.rkexus.ninekey.ui.components.LocalImportActions
+import com.rkexus.ninekey.ui.components.AppActions
+import com.rkexus.ninekey.ui.components.LocalAppActions
+import com.rkexus.ninekey.navigation.GameDetailsRoute
+import com.rkexus.ninekey.ui.details.GameDetailsScreen
 import com.rkexus.ninekey.ui.components.LocalSnackbarHostState
 import com.rkexus.ninekey.ui.favourites.FavouritesScreen
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
@@ -46,13 +48,13 @@ private val Tabs = listOf(
 
 /** App frame: bottom navigation on the three tabs, full-screen sub-screens (Search). */
 @Composable
-fun NineKeyApp(importActions: ImportActions, snackbarHostState: androidx.compose.material3.SnackbarHostState) {
+fun NineKeyApp(appActions: AppActions, snackbarHostState: androidx.compose.material3.SnackbarHostState) {
     val navState = rememberNavigationState(LibraryRoute, TopLevelRoutes)
     val navigator = remember(navState) { Navigator(navState) }
     val showBar = navState.currentKey in TopLevelRoutes
 
     CompositionLocalProvider(
-        LocalImportActions provides importActions,
+        LocalAppActions provides appActions,
         LocalSnackbarHostState provides snackbarHostState,
     ) {
         Scaffold(
@@ -91,9 +93,25 @@ fun NineKeyApp(importActions: ImportActions, snackbarHostState: androidx.compose
             NavDisplay(
                 entries = navState.toDecoratedEntries(
                     entryProvider {
-                        entry<LibraryRoute> { LibraryRouteScreen(onOpenSearch = { navigator.navigate(SearchRoute) }) }
-                        entry<SearchRoute> { SearchScreen(onBack = navigator::goBack) }
-                        entry<FavouritesRoute> { FavouritesScreen(onBrowseLibrary = { navigator.navigate(LibraryRoute) }) }
+                        entry<LibraryRoute> {
+                            LibraryRouteScreen(
+                                onOpenSearch = { navigator.navigate(SearchRoute) },
+                                onOpenGame = { navigator.navigate(GameDetailsRoute(it.key)) },
+                            )
+                        }
+                        entry<SearchRoute> {
+                            SearchScreen(
+                                onBack = navigator::goBack,
+                                onOpenGame = { navigator.navigate(GameDetailsRoute(it.key)) },
+                            )
+                        }
+                        entry<FavouritesRoute> {
+                            FavouritesScreen(
+                                onBrowseLibrary = { navigator.navigate(LibraryRoute) },
+                                onOpenGame = { navigator.navigate(GameDetailsRoute(it.key)) },
+                            )
+                        }
+                        entry<GameDetailsRoute> { GameDetailsScreen(key = it.key, onBack = navigator::goBack) }
                         entry<SettingsRoute> { SettingsScreen() }
                     },
                 ),

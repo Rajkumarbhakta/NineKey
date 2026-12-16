@@ -51,10 +51,6 @@ class LibraryViewModel @Inject constructor(
     fun play(game: Game) {
         viewModelScope.launch { bridge.launch(game) }
     }
-
-    fun toggleFavourite(game: Game) {
-        viewModelScope.launch { bridge.setFavourite(game, !game.isFavourite) }
-    }
 }
 
 private val byTitle = compareBy<Game, String>(String.CASE_INSENSITIVE_ORDER) { it.title }

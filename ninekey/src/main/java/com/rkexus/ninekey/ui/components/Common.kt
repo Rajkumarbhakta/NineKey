@@ -1,7 +1,7 @@
 package com.rkexus.ninekey.ui.components
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import android.content.Intent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
@@ -13,20 +13,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rkexus.ninekey.bridge.Game
 
-/** Import entry points, owned by the activity (they need activity-result launchers). */
-class ImportActions(val importFiles: () -> Unit, val importFolder: () -> Unit)
+/** Things only the activity can do: pickers (activity-result launchers) and its own intents. */
+class AppActions(
+    val importFiles: () -> Unit,
+    val importFolder: () -> Unit,
+    /** Intent a home-screen shortcut uses to start the game with this key. */
+    val gameShortcutIntent: (key: String) -> Intent,
+)
 
-val LocalImportActions = staticCompositionLocalOf { ImportActions({}, {}) }
+val LocalAppActions = staticCompositionLocalOf { AppActions({}, {}, { Intent() }) }
 val LocalSnackbarHostState = staticCompositionLocalOf { SnackbarHostState() }
 
 /** Big screen title, e.g. "Library" (design: Space Grotesk 36/700, 20dp from the top). */
@@ -35,31 +36,15 @@ fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, style = MaterialTheme.typography.headlineLarge, modifier = modifier)
 }
 
-/**
- * Grid tile: square art (radius 28) with the title and vendor under it.
- * Long-press toggles favourite until the Game details screen exists.
- */
-@OptIn(ExperimentalFoundationApi::class)
+/** Grid tile: square art (radius 28) with the title and vendor under it. Opens Game details. */
 @Composable
 fun GameTile(
     game: Game,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = LocalHapticFeedback.current
     Column(
-        modifier
-            .combinedClickable(
-                role = Role.Button,
-                onClickLabel = "Play ${game.title}",
-                onLongClickLabel = if (game.isFavourite) "Remove from favourites" else "Add to favourites",
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onLongClick()
-                },
-                onClick = onClick,
-            ),
+        modifier.clickable(role = Role.Button, onClickLabel = "Open ${game.title}", onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         GameArt(
@@ -86,3 +71,12 @@ fun GameTile(
         }
     }
 }
+
+/** "Just now", "2 hrs ago", "Yesterday"… for a past time. */
+fun relativeTime(epochMillis: Long): String =
+    if (System.currentTimeMillis() - epochMillis < 60_000) "Just now" else android.text.format.DateUtils.getRelativeTimeSpanString(
+        epochMillis,
+        System.currentTimeMillis(),
+        android.text.format.DateUtils.MINUTE_IN_MILLIS,
+        android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE,
+    ).toString()

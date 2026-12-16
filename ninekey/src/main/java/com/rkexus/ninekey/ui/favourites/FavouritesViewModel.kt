@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 @HiltViewModel
 class FavouritesViewModel @Inject constructor(
@@ -21,12 +20,4 @@ class FavouritesViewModel @Inject constructor(
     val favourites: StateFlow<List<Game>?> = bridge.games
         .map { games -> games.filter { it.isFavourite }.sortedBy { it.title.lowercase() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    fun play(game: Game) {
-        viewModelScope.launch { bridge.launch(game) }
-    }
-
-    fun toggleFavourite(game: Game) {
-        viewModelScope.launch { bridge.setFavourite(game, !game.isFavourite) }
-    }
 }

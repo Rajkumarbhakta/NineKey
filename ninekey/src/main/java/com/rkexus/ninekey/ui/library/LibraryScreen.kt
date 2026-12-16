@@ -1,6 +1,5 @@
 package com.rkexus.ninekey.ui.library
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,12 +23,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,18 +37,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.bridge.Game
 import com.rkexus.ninekey.ui.components.GameArt
 import com.rkexus.ninekey.ui.components.GameTile
-import com.rkexus.ninekey.ui.components.LocalImportActions
-import com.rkexus.ninekey.ui.components.LocalSnackbarHostState
+import com.rkexus.ninekey.ui.components.LocalAppActions
+import com.rkexus.ninekey.ui.components.relativeTime
 import com.rkexus.ninekey.ui.components.ScreenTitle
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 import com.rkexus.ninekey.ui.theme.NineKeyOverline
-import kotlinx.coroutines.launch
 
 @Composable
-fun LibraryRouteScreen(onOpenSearch: () -> Unit, viewModel: LibraryViewModel = hiltViewModel()) {
+fun LibraryRouteScreen(
+    onOpenSearch: () -> Unit,
+    onOpenGame: (Game) -> Unit,
+    viewModel: LibraryViewModel = hiltViewModel(),
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbar = LocalSnackbarHostState.current
-    val scope = rememberCoroutineScope()
     when (val s = state) {
         LibraryUiState.Loading -> Box(Modifier.fillMaxSize())
         LibraryUiState.Empty -> EmptyLibrary()
@@ -61,14 +58,7 @@ fun LibraryRouteScreen(onOpenSearch: () -> Unit, viewModel: LibraryViewModel = h
             onSortChange = viewModel::setSort,
             onOpenSearch = onOpenSearch,
             onPlay = viewModel::play,
-            onToggleFavourite = { game ->
-                viewModel.toggleFavourite(game)
-                scope.launch {
-                    snackbar.showSnackbar(
-                        if (game.isFavourite) "Removed from favourites" else "Added to favourites",
-                    )
-                }
-            },
+            onOpenGame = onOpenGame,
         )
     }
 }
@@ -79,9 +69,9 @@ fun LibraryContent(
     onSortChange: (SortOrder) -> Unit,
     onOpenSearch: () -> Unit,
     onPlay: (Game) -> Unit,
-    onToggleFavourite: (Game) -> Unit,
+    onOpenGame: (Game) -> Unit,
 ) {
-    val import = LocalImportActions.current
+    val import = LocalAppActions.current
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 150.dp),
@@ -101,7 +91,7 @@ fun LibraryContent(
             }
             fullWidth { SearchPill(count = state.games.size, onClick = onOpenSearch) }
             state.continuePlaying?.let { game ->
-                fullWidth { ContinuePlayingCard(game, onPlay = { onPlay(game) }) }
+                fullWidth { ContinuePlayingCard(game, onOpen = { onOpenGame(game) }, onPlay = { onPlay(game) }) }
             }
             fullWidth {
                 Row(
@@ -117,11 +107,7 @@ fun LibraryContent(
                 }
             }
             items(state.games, key = { it.key }) { game ->
-                GameTile(
-                    game = game,
-                    onClick = { onPlay(game) },
-                    onLongClick = { onToggleFavourite(game) },
-                )
+                GameTile(game = game, onClick = { onOpenGame(game) })
             }
         }
         ExtendedFloatingActionButton(
@@ -190,8 +176,9 @@ private fun SearchPill(count: Int, onClick: () -> Unit) {
 
 /** Hero card: the last game played, with a big Backlight play button. */
 @Composable
-private fun ContinuePlayingCard(game: Game, onPlay: () -> Unit) {
+private fun ContinuePlayingCard(game: Game, onOpen: () -> Unit, onPlay: () -> Unit) {
     Surface(
+        onClick = onOpen,
         shape = MaterialTheme.shapes.extraLargeIncreased,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -204,7 +191,7 @@ private fun ContinuePlayingCard(game: Game, onPlay: () -> Unit) {
                 Text(game.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 game.lastPlayedAt?.let {
                     Text(
-                        "Played " + DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
+                        "Played " + relativeTime(it).replaceFirstChar { c -> c.lowercase() },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -1,5 +1,6 @@
 package com.rkexus.ninekey.bridge
 
+import android.content.Intent
 import android.net.Uri
 import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.flow.Flow
@@ -30,4 +31,22 @@ interface NineKeyBridge {
 
     /** Starts the game. The first launch of a game opens the core's settings screen. */
     suspend fun launch(game: Game)
+
+    /** Starts the game with this key, if it is installed (used by home-screen shortcuts). */
+    suspend fun launch(key: String): Boolean
+
+    /** File, profile and screen facts for one game; null if it is no longer installed. */
+    suspend fun details(key: String): GameDetails?
+
+    /**
+     * Removes the game from NineKey: its installed files, settings and NineKey data, and its
+     * saved progress unless [keepSaves]. The file the user imported from is never touched.
+     */
+    suspend fun remove(game: Game, keepSaves: Boolean)
+
+    /**
+     * Asks the launcher to pin a shortcut for the game. [launchIntent] is what the shortcut
+     * opens (the app decides which activity). Returns false if the launcher can't pin.
+     */
+    suspend fun addToHomeScreen(game: Game, launchIntent: Intent): Boolean
 }

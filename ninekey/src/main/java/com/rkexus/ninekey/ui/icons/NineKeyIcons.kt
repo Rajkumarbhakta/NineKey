@@ -38,6 +38,18 @@ object NineKeyIcons {
     val Check = icon("Check", "M5 12l5 5 9-10")
     val ChevronRight = icon("ChevronRight", "M9 6l6 6-6 6")
     val Info = icon("Info", circle(12f, 12f, 9f), "M12 11v6M12 7.5v.5")
+    val Alert = icon("Alert", circle(12f, 12f, 9f), "M12 7v6M12 16.5v.5")
+    val Trash = icon("Trash", "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13")
+    val MoreVert = icon(
+        "MoreVert", circle(12f, 5f, 1.4f), circle(12f, 12f, 1.4f), circle(12f, 19f, 1.4f),
+        filled = setOf(0, 1, 2),
+    )
+    val Keypad = icon(
+        "Keypad",
+        *Array(9) { i -> roundRect(4f + 6f * (i % 3), 4f + 6f * (i / 3), 4f, 4f, if (i == 8) 2f else 1f) },
+        filled = setOf(8),
+    )
+    val HomeAdd = icon("HomeAdd", "M4 11l8-7 8 7M6 9.5V20h5M18 9.5V13M15 18h6M18 15v6")
 }
 
 private fun circle(cx: Float, cy: Float, r: Float) =

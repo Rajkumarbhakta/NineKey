@@ -33,7 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.rkexus.ninekey.ui.components.LocalImportActions
+import com.rkexus.ninekey.ui.components.LocalAppActions
 import com.rkexus.ninekey.ui.components.ScreenTitle
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 import com.rkexus.ninekey.ui.theme.NineKeyPalette
@@ -41,7 +41,7 @@ import com.rkexus.ninekey.ui.theme.NineKeyPalette
 /** First run / no games: the only way in is importing files the user already has. */
 @Composable
 fun EmptyLibrary() {
-    val import = LocalImportActions.current
+    val import = LocalAppActions.current
     var showHelp by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenTitle("Library", Modifier.padding(start = 16.dp, top = 20.dp))

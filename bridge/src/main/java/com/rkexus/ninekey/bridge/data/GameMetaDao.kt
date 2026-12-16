@@ -19,4 +19,7 @@ internal interface GameMetaDao {
 
     @Query("UPDATE game_meta SET lastPlayedAt = :at WHERE gameKey = :key")
     suspend fun updateLastPlayed(key: String, at: Long)
+
+    @Query("DELETE FROM game_meta WHERE gameKey = :key")
+    suspend fun delete(key: String)
 }

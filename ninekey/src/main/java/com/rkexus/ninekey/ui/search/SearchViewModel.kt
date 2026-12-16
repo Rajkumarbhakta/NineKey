@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 data class SearchUiState(
     val query: String = "",
@@ -49,9 +48,5 @@ class SearchViewModel @Inject constructor(
 
     fun setFavouritesOnly(value: Boolean) {
         favouritesOnly.value = value
-    }
-
-    fun play(game: Game) {
-        viewModelScope.launch { bridge.launch(game) }
     }
 }
