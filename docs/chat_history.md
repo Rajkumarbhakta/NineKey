@@ -827,3 +827,46 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
   - the screenshot button saved the title screen as shown (720×960, right way up);
   - the keypad editor shows the game's picture (faded) below the top strip.
 - While I tested, Diamond Rush had been changed to xBR with HD graphics on (not by me, so I assume you changed it). I switched it to ScaleFX for the test, then back to xBR; HD stays on.
+
+---
+
+## 2026-12-17 — Session 3: Backup export and import
+
+**Asked:** read the docs, then "add import export, also user can import the export file of j2me loader". Test file: `J2ME-Loader-backup-2026-12-17.zip` at the repo root (13 games; kept out of git with `.git/info/exclude`, never commit it).
+
+**Found:** J2ME Loader's backup (`BackupManager` in the core) is a zip of the emulator's working folder (`converted/` games, `data/` and `fs/` saves, `configs/`, `templates/`, `cache/`, `shaders/`, `log.txt`) plus `backup.json` (`format: j2me-loader-backup`, `version: 1`). It leaves out the core's game database, which is rebuilt from `converted/`. NineKey's own data lives in `ninekey.db`, outside that folder.
+
+**Rajkumar decided**
+- **Contents:** everything: games, saves, settings, and NineKey's data (favourites, time played, presets, keypads, app settings).
+- **Format:** J2ME Loader-compatible: same layout and `backup.json`, plus `ninekey/data.json`. Named `NineKey-backup-<date>.zip`.
+- **Import:** merge, backup wins. A game in the backup replaces the same game here (its files and settings, and its saves if the backup has them). Games not in the backup stay.
+- **Place:** Settings > Storage: "Export backup" and "Import backup" replace the greyed "Back up saves" row.
+
+**Decided by me (tell me if you want otherwise)**
+- A NineKey backup is recognised by `app_version` starting with "NineKey" in `backup.json`. Only then is `ninekey/data.json` used, so a J2ME Loader folder that once restored a NineKey backup can't bring back stale NineKey data.
+- Import first unpacks everything into a staging folder (`.ninekey-restore` in the working folder), then moves it into place. Each game's `converted/`, `configs/` and `data/` folder is replaced as a whole; other files are merged one by one. A damaged backup leaves the library as it was. The staging folder is never exported.
+- Import shows a confirmation first: where the backup is from, its date, how many games, and which of them will be replaced.
+- From a NineKey backup, its app settings, shared keypad and the restored games' own keypads replace the current ones (backup wins). From a J2ME Loader backup, NineKey's data stays as it is, and the games keep their J2ME Loader settings (they count as tuned, e.g. Diamond Rush shows "Original").
+- File fingerprints aren't exported. They're worked out again from the restored files on the next import, as for older games.
+- The core's game list is updated in place: new games are added, and replaced games get their row updated with the same id. The core's own restore restarts the app instead.
+- Progress dialog (wavy bar, percent) can't be dismissed while it runs. When done: a snackbar "Backup saved · N games" or "Backup imported · N added, N replaced". Problems get a dialog: not a backup, newer format, damaged, no space, can't read, can't write. A failed export deletes the half-written file.
+- The free-space check needs room for the unpacked backup plus 16 MB.
+- The import row's subtitle names J2ME Loader ("From NineKey or J2ME Loader"), as the About row already does. The guardrail covers the name, icon and store listing only.
+
+### Built
+- **Bridge:** `Backup.kt` (`BackupTask`, `BackupInfo`, `BackupSource`, `BackupProblem`); `GameBackup.kt` (export, read, import, staging, NineKey data, core list update); `NineKeyBridge.backup / exportBackup / openBackup / importBackup / clearBackup`; `GameMetaDao.all/save`, `KeypadLayoutDao.all`. No database version change.
+- **App:** `ui/settings/BackupDialogs.kt` (progress, confirm, problem, snackbar); Settings > Storage rows with the system's save and open pickers; Upload and Download icons.
+
+### Checked (emulator NineKey_Test_API36; the Clearbox emulator was busy with another app, so it wasn't used, and the files pushed there were removed)
+- J2ME Loader backup: confirmation "From J2ME Loader · Dec 17, 2026 · 13 games"; import → library from 3 to 16 games with icons; staging folder gone; Diamond Rush (v1.0.3 from the backup) plays with NineKey's keypad and its J2ME Loader settings (Original).
+- Export: Diamond Rush favourited, then exported `NineKey-backup-2026-12-17.zip` (8 MB). It has `backup.json` with "NineKey 0.1.0-spike", `ninekey/data.json` (16 games, Diamond Rush favourite), and no core database or staging files.
+- Re-import of that export after removing the favourite: "All of them are already in your library…", snackbar "Backup imported · 16 replaced", favourite back, still 16 games (no duplicates), cached copy deleted.
+- A zip that isn't a backup → "Couldn't import · This file isn't a NineKey or J2ME Loader backup."
+- Fixed while testing: the done snackbar never showed (clearing the task ended the effect that showed it).
+- Emulator left with the 16 games; the test files were removed from its Downloads.
+
+**Not checked**
+- Opening a NineKey export in J2ME Loader itself (not installed). It only checks format/version, so it should work; it would also copy `ninekey/data.json` into its folder, which is harmless.
+- No-space, newer-version and can't-write errors (code paths only).
+- Importing while a game is running.
+- Not tried on the phone, so its real library wasn't touched.

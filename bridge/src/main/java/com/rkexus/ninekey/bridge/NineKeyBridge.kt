@@ -41,6 +41,21 @@ interface NineKeyBridge {
     /** Forgets a finished import once its result was seen. */
     fun clearImport()
 
+    /** The current or last backup export/import; null when there is none to show. */
+    val backup: StateFlow<BackupTask?>
+
+    /** Writes the whole library (games, saves, settings, NineKey's data) as a backup zip to [target]. */
+    fun exportBackup(target: Uri)
+
+    /** Reads a NineKey or J2ME Loader backup; [backup] becomes Ready (to confirm) or Failed. */
+    fun openBackup(source: Uri)
+
+    /** Imports the backup [openBackup] read: its games replace the same games here, others stay. */
+    fun importBackup()
+
+    /** Forgets a finished backup task, or a read backup the user didn't import. */
+    fun clearBackup()
+
     suspend fun setFavourite(game: Game, favourite: Boolean)
 
     /**

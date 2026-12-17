@@ -33,6 +33,9 @@ internal interface KeypadLayoutDao {
     @Query("SELECT * FROM keypad_layout WHERE scope IN (:scope, '') AND orientation = :orientation")
     fun observe(scope: String, orientation: String): Flow<List<KeypadLayoutRow>>
 
+    @Query("SELECT * FROM keypad_layout")
+    suspend fun all(): List<KeypadLayoutRow>
+
     @Upsert
     suspend fun save(row: KeypadLayoutRow)
 

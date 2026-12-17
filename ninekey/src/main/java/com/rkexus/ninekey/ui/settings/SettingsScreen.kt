@@ -1,5 +1,7 @@
 package com.rkexus.ninekey.ui.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +53,7 @@ import com.rkexus.ninekey.ui.components.NineKeyLargeTopAppBar
 import com.rkexus.ninekey.ui.components.NineKeySnackbarHost
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 import com.rkexus.ninekey.ui.theme.supportsDynamicColor
+import java.time.LocalDate
 
 /**
  * App settings (design 16): Display, Controls, Storage and About. The default preset and haptic
@@ -61,6 +64,13 @@ fun SettingsScreen(onOpenLicences: () -> Unit, viewModel: SettingsViewModel = hi
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var dialog by rememberSaveable { mutableStateOf<SettingsDialog?>(null) }
+    val backup by viewModel.backup.collectAsStateWithLifecycle()
+    val exportTarget = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ZIP_MIME)) { uri ->
+        uri?.let(viewModel::exportBackup)
+    }
+    val importSource = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::openBackup)
+    }
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
@@ -75,8 +85,11 @@ fun SettingsScreen(onOpenLicences: () -> Unit, viewModel: SettingsViewModel = hi
             onHaptics = viewModel::setHaptics,
             onHighContrastKeypad = viewModel::setHighContrastKeypad,
             onOpenLicences = onOpenLicences,
+            onExportBackup = { exportTarget.launch("NineKey-backup-${LocalDate.now()}.zip") },
+            onImportBackup = { importSource.launch(BACKUP_MIME_TYPES) },
         )
     }
+    BackupDialogs(backup, onImport = viewModel::importBackup, onClear = viewModel::clearBackup)
 
     val current = settings ?: AppSettings()
     when (dialog) {
@@ -143,6 +156,8 @@ private fun SettingsContent(
     onHaptics: (Boolean) -> Unit,
     onHighContrastKeypad: (Boolean) -> Unit,
     onOpenLicences: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
 ) {
     Column(
         Modifier
@@ -189,7 +204,8 @@ private fun SettingsContent(
         }
         Group("Storage") {
             SettingRow(NineKeyIcons.Folder, "Games folder", "Coming soon", enabled = false)
-            SettingRow(NineKeyIcons.Cloud, "Back up saves", "Coming soon", enabled = false)
+            SettingRow(NineKeyIcons.Upload, "Export backup", "Games, saves and settings in one file", onClick = onExportBackup)
+            SettingRow(NineKeyIcons.Download, "Import backup", "From NineKey or J2ME Loader", onClick = onImportBackup)
         }
         Group("About") {
             SettingRow(
@@ -392,3 +408,8 @@ private fun AboutDialog(onDismiss: () -> Unit) {
 }
 
 private const val DISABLED_ALPHA = 0.38f
+
+private const val ZIP_MIME = "application/zip"
+
+/** J2ME Loader's picker types; some file managers report zips as octet-stream. */
+private val BACKUP_MIME_TYPES = arrayOf(ZIP_MIME, "application/x-zip-compressed", "application/octet-stream")

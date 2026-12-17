@@ -93,6 +93,10 @@ object NineKeyIcons {
     /** Frame rate: a gauge with its needle. */
     val Sparkle = icon("Sparkle", "M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z", "M19 3v4M17 5h4")
     val Gauge = icon("Gauge", "M4.2 17A9 9 0 1 1 19.8 17", "M12 14l4-5", circle(12f, 14f, 1.5f), filled = setOf(2))
+    /** Export backup: an arrow up out of a tray. */
+    val Upload = icon("Upload", "M12 15V4M7.5 8.5L12 4l4.5 4.5", "M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3")
+    /** Import backup: an arrow down into a tray. */
+    val Download = icon("Download", "M12 4v11M7.5 10.5L12 15l4.5-4.5", "M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3")
     val AlertCircle = icon("AlertCircle", circle(12f, 12f, 9f), "M12 7v6M12 16.5v.5")
 }
 

@@ -4,12 +4,20 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 internal interface GameMetaDao {
     @Query("SELECT * FROM game_meta")
     fun observeAll(): Flow<List<GameMeta>>
+
+    @Query("SELECT * FROM game_meta")
+    suspend fun all(): List<GameMeta>
+
+    /** Writes the whole row (backup import). */
+    @Upsert
+    suspend fun save(meta: GameMeta)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfMissing(meta: GameMeta)

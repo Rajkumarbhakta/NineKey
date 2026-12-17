@@ -3,7 +3,9 @@ package com.rkexus.ninekey.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rkexus.ninekey.bridge.AppSettings
+import android.net.Uri
 import com.rkexus.ninekey.bridge.AppTheme
+import com.rkexus.ninekey.bridge.BackupTask
 import com.rkexus.ninekey.bridge.KeypadTextSize
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.bridge.Preset
@@ -21,6 +23,17 @@ class SettingsViewModel @Inject constructor(private val bridge: NineKeyBridge) :
     /** Null while loading. */
     val settings: StateFlow<AppSettings?> = bridge.appSettings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Backup export/import (Storage); runs on in the background if the user leaves. */
+    val backup: StateFlow<BackupTask?> = bridge.backup
+
+    fun exportBackup(target: Uri) = bridge.exportBackup(target)
+
+    fun openBackup(source: Uri) = bridge.openBackup(source)
+
+    fun importBackup() = bridge.importBackup()
+
+    fun clearBackup() = bridge.clearBackup()
 
     fun setTheme(theme: AppTheme) = change { bridge.changeAppSettings(theme = theme) }
 

@@ -92,6 +92,10 @@ internal class CoreBridge @Inject constructor(
         GameImporter(context.applicationContext as Application, metaDao, fileDao, appScope) { latestApps }
     }
 
+    private val backups by lazy {
+        GameBackup(context.applicationContext, metaDao, keypadDao, fileDao, appSettingsDao, appScope) { latestApps }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val coreApps: Flow<List<AppItem>> = host.flatMapLatest { activity ->
         // No activity (e.g. between config-change instances): emit nothing, keep the last list.
@@ -161,6 +165,19 @@ internal class CoreBridge @Inject constructor(
         importGames(uris)
         return uris.size
     }
+
+    override val backup: StateFlow<BackupTask?> get() = backups.task
+
+    override fun exportBackup(target: Uri) = backups.export(target)
+
+    override fun openBackup(source: Uri) = backups.open(source)
+
+    override fun importBackup() {
+        val activity = host.value ?: return
+        backups.import(ViewModelProvider(activity)[AppListModel::class.java].appRepository)
+    }
+
+    override fun clearBackup() = backups.clear()
 
     override suspend fun setFavourite(game: Game, favourite: Boolean) {
         metaDao.insertIfMissing(GameMeta(gameKey = game.key))
