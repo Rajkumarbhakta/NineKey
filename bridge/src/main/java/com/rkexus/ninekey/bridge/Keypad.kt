@@ -11,7 +11,10 @@ enum class GameKey {
     Fire,
 }
 
-/** The pieces of NineKey's on-screen keypad; each can be moved, sized and faded on its own. */
+/** Which part of the keypad a piece belongs to; the player can show the D-pad, the number pad or both. */
+enum class KeyGroup { DPad, NumberPad, SoftKeys }
+
+/** The pieces of NineKey's on-screen keypad; each can be moved, sized, faded and hidden on its own. */
 enum class KeypadKey(
     /** The key the piece presses; null for the D-pad, which presses one or two directions or OK. */
     val gameKey: GameKey?,
@@ -35,6 +38,13 @@ enum class KeypadKey(
     SoftRight(GameKey.SoftRight, "Right soft"),
     DPad(null, "D-pad");
 
+    val group: KeyGroup
+        get() = when (this) {
+            DPad -> KeyGroup.DPad
+            SoftLeft, SoftRight -> KeyGroup.SoftKeys
+            else -> KeyGroup.NumberPad
+        }
+
     /** Size at 100 %, in dp (design 10). */
     val baseWidthDp: Float
         get() = when (this) {
@@ -52,6 +62,19 @@ enum class KeypadKey(
 
 enum class KeypadOrientation { Portrait, Landscape }
 
+/** Which parts of the keypad are on screen. The soft keys show with every choice. */
+enum class KeysShown(val label: String) {
+    Both("Both"),
+    DPadOnly("D-pad"),
+    NumberPadOnly("Number pad");
+
+    fun includes(group: KeyGroup): Boolean = when (group) {
+        KeyGroup.SoftKeys -> true
+        KeyGroup.DPad -> this != NumberPadOnly
+        KeyGroup.NumberPad -> this != DPadOnly
+    }
+}
+
 /**
  * Where one key sits. The centre is measured in dp from the screen edges it is nearest to
  * (left or right, top or bottom), so a layout keeps its shape on taller or wider phones.
@@ -66,6 +89,8 @@ data class KeyPlacement(
     val scale: Float = 1f,
     /** 0..1. */
     val opacity: Float = 1f,
+    /** Hidden by the player, one key at a time (apart from the D-pad / number pad choice). */
+    val hidden: Boolean = false,
 ) {
     /** The key's centre in an area of [width] × [height] dp. */
     fun centerIn(width: Float, height: Float): Pair<Float, Float> =
@@ -94,11 +119,20 @@ data class KeyPlacement(
 }
 
 /** NineKey's keypad for one orientation. */
-data class KeypadLayout(val keys: List<KeyPlacement>) {
+data class KeypadLayout(
+    val keys: List<KeyPlacement>,
+    val shown: KeysShown = KeysShown.Both,
+) {
     fun placement(key: KeypadKey): KeyPlacement? = keys.firstOrNull { it.key == key }
 
+    /** Keys whose part of the keypad is shown (hidden single keys included). */
+    val keysInUse: List<KeyPlacement> get() = keys.filter { shown.includes(it.key.group) }
+
+    /** The keys on screen while playing. */
+    val visibleKeys: List<KeyPlacement> get() = keysInUse.filterNot { it.hidden }
+
     fun replace(placement: KeyPlacement): KeypadLayout =
-        KeypadLayout(keys.map { if (it.key == placement.key) placement else it })
+        copy(keys = keys.map { if (it.key == placement.key) placement else it })
 
     companion object {
         /** Built-in layouts (designs 10 and 13), measured inside the screen's safe area. */

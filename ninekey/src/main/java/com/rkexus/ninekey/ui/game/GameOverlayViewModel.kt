@@ -6,6 +6,7 @@ import com.rkexus.ninekey.bridge.Filter
 import com.rkexus.ninekey.bridge.GameSettings
 import com.rkexus.ninekey.bridge.KeypadLayout
 import com.rkexus.ninekey.bridge.KeypadOrientation
+import com.rkexus.ninekey.bridge.KeysShown
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -39,6 +40,16 @@ class GameOverlayViewModel @AssistedInject constructor(
     private fun keypad(orientation: KeypadOrientation) = bridge.keypad(key, orientation)
         .map { it.layout }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
+     * The Paused sheet's quick switch: shows both parts of the keypad, or only the D-pad or the
+     * number pad, for [orientation]. Like any keypad edit, this saves the game's own layout.
+     */
+    fun setKeysShown(orientation: KeypadOrientation, shown: KeysShown) {
+        val layout = (if (orientation == KeypadOrientation.Landscape) landscapeKeypad else portraitKeypad).value ?: return
+        if (layout.shown == shown) return
+        viewModelScope.launch { bridge.saveKeypad(key, orientation, layout.copy(shown = shown)) }
+    }
 
     /** Smooth on = xBR (basic smoothing where xBR can't run); off = crisp pixels. Applied on Resume. */
     fun setSmooth(on: Boolean) {

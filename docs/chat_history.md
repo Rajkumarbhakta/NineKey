@@ -398,3 +398,32 @@ A running log of every working session with Claude. Read this before starting a 
 - Files the phone shares through MediaStore from the shell can't be read (test limit only, now reported as "couldn't be read").
 - Sizes in the list use KB = 1024, the system's Files app shows kB = 1000 (297 KB vs 304 kB).
 - On small screens the icon row on the result screen sits below the fold when the skipped card is long.
+
+## 2026-12-17 — Session 2 (cont.): Keypad parts (D-pad / number pad / both) and hidden keys
+
+**Asked:** "allow user to only keep dpad or number pad also, or both, and all the customization also".
+
+**Rajkumar decided**
+- **Choice + single keys:** a Both / D-pad / Number pad choice, plus Hide/Show on each key in the editor.
+- **Soft keys always shown** with every choice (they can still be moved, resized or hidden one by one).
+- **Per orientation:** the choice is saved inside each layout (shared default + per-game copy, as before).
+- **Where:** in the keypad editor and as a quick switch in the Paused sheet.
+
+**Decided by me (tell me if you want otherwise)**
+- Keys keep their positions when a part is turned off; nothing moves to fill the space.
+- In the editor, keys of a part that is off aren't drawn at all; single hidden keys stay as faint outlines so they can be selected and shown again.
+- The Paused sheet switch changes the orientation being played and saves the game's own layout (like any keypad edit).
+- Saved in the existing layout JSON (`shown`, per-key `h`); old layouts read as Both with nothing hidden. No database change.
+
+### Built
+- **Bridge:** `KeyGroup`, `KeypadKey.group`, `KeysShown`, `KeyPlacement.hidden`, `KeypadLayout.shown / keysInUse / visibleKeys`; JSON read/write.
+- **App:** the playing keypad draws only `visibleKeys`; editor has a Both | D-pad | Number pad connected group under the orientation tabs, a Hide key / Show key button in the selected-key panel, faint dashed hidden keys; Paused sheet has a "Keypad" Both | D-pad | Number pad group above the menu.
+
+### Checked (phone R9ZY30X6A8H, FIFA 16)
+- Editor: D-pad / Number pad / Both change the preview; `*` selected → Hide key → faint dashed outline, "hidden" in the title, Show key brings it back; Done → `*` gone in the game.
+- Paused sheet in portrait: D-pad → only D-pad + soft keys while playing, → still reaches the game. Landscape kept its own layout (Both, `*` shown); Number pad there → number pad + soft keys only. The sheet shows the choice of the orientation being played.
+- Fixed after testing: the selected-key panel grew taller (now a steady 180dp, so the screen preview doesn't jump); "Number pad" was cut to "Number" in the Paused sheet (smaller side padding).
+- Cleanup: Reset both orientations + Done, so FIFA is back on the shared layout. No crashes; rotation restored.
+
+**Open point**
+- In the connected groups (Portrait/Landscape and Both/D-pad/Number pad) the selected button is only a little lighter and rounder than the others; it could use a stronger colour (e.g. Backlight) if Rajkumar wants it clearer.

@@ -7,6 +7,7 @@ import androidx.room.Upsert
 import com.rkexus.ninekey.bridge.KeyPlacement
 import com.rkexus.ninekey.bridge.KeypadKey
 import com.rkexus.ninekey.bridge.KeypadLayout
+import com.rkexus.ninekey.bridge.KeysShown
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -47,6 +48,7 @@ internal object KeypadJson {
 
     fun encode(layout: KeypadLayout): String = JSONObject()
         .put("v", VERSION)
+        .put("shown", layout.shown.name)
         .put(
             "keys",
             JSONArray().apply {
@@ -56,7 +58,8 @@ internal object KeypadJson {
                             .put("k", k.key.name)
                             .put("x", k.x.toDouble()).put("r", k.fromRight)
                             .put("y", k.y.toDouble()).put("b", k.fromBottom)
-                            .put("s", k.scale.toDouble()).put("o", k.opacity.toDouble()),
+                            .put("s", k.scale.toDouble()).put("o", k.opacity.toDouble())
+                            .put("h", k.hidden),
                     )
                 }
             },
@@ -68,7 +71,8 @@ internal object KeypadJson {
      * place from [fallback]; unknown keys are skipped. Null if the text can't be read.
      */
     fun decode(json: String, fallback: KeypadLayout): KeypadLayout? = runCatching {
-        val array = JSONObject(json).getJSONArray("keys")
+        val root = JSONObject(json)
+        val array = root.getJSONArray("keys")
         val saved = (0 until array.length()).mapNotNull { i ->
             val o = array.getJSONObject(i)
             val key = KeypadKey.entries.firstOrNull { it.name == o.getString("k") } ?: return@mapNotNull null
@@ -81,8 +85,10 @@ internal object KeypadJson {
                 scale = o.optDouble("s", 1.0).toFloat()
                     .coerceIn(KeyPlacement.MIN_SCALE, KeyPlacement.MAX_SCALE),
                 opacity = o.optDouble("o", 1.0).toFloat().coerceIn(KeyPlacement.MIN_OPACITY, 1f),
+                hidden = o.optBoolean("h", false),
             )
         }.associateBy { it.key }
-        KeypadLayout(fallback.keys.map { saved[it.key] ?: it })
+        val shown = KeysShown.entries.firstOrNull { it.name == root.optString("shown") } ?: fallback.shown
+        KeypadLayout(fallback.keys.map { saved[it.key] ?: it }, shown)
     }.getOrNull()
 }

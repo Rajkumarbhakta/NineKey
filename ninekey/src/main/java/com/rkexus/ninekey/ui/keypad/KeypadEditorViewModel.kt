@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.rkexus.ninekey.bridge.KeypadKey
 import com.rkexus.ninekey.bridge.KeypadLayout
 import com.rkexus.ninekey.bridge.KeypadOrientation
+import com.rkexus.ninekey.bridge.KeysShown
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -109,8 +110,24 @@ class KeypadEditorViewModel @AssistedInject constructor(
                 val placement = layout.placement(selection.key) ?: return
                 change { it.replace(placement.copy(opacity = opacity)) }
             }
-            KeypadSelection.AllKeys -> change { l -> KeypadLayout(l.keys.map { it.copy(opacity = opacity) }) }
+            KeypadSelection.AllKeys -> change { l -> l.copy(keys = l.keys.map { it.copy(opacity = opacity) }) }
         }
+    }
+
+    /** Both, D-pad only or number pad only. A selected key that leaves the screen is unselected. */
+    fun setShown(shown: KeysShown) {
+        if (shown == layout.shown) return
+        beginChange()
+        change { it.copy(shown = shown) }
+        val key = (selection as? KeypadSelection.Key)?.key
+        if (key != null && !shown.includes(key.group)) selection = null
+    }
+
+    /** Hides the key while playing, or brings it back. */
+    fun setHidden(key: KeypadKey, hidden: Boolean) {
+        val placement = layout.placement(key) ?: return
+        beginChange()
+        change { it.replace(placement.copy(hidden = hidden)) }
     }
 
     /** Back to the layout all games share. */

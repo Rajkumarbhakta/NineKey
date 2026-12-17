@@ -85,6 +85,7 @@ import com.rkexus.ninekey.bridge.KeyPlacement
 import com.rkexus.ninekey.bridge.KeypadKey
 import com.rkexus.ninekey.bridge.KeypadLayout
 import com.rkexus.ninekey.bridge.KeypadOrientation
+import com.rkexus.ninekey.bridge.KeysShown
 import com.rkexus.ninekey.ui.components.GameArt
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 import kotlin.math.roundToInt
@@ -165,6 +166,7 @@ fun KeypadEditor(
             }
             val controls: @Composable () -> Unit = {
                 OrientationTabs(viewModel.orientation, { viewModel.orientation = it; viewModel.selection = null }, Modifier.padding(horizontal = 16.dp))
+                KeysShownGroup(viewModel.layout.shown, viewModel::setShown, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
                 SelectionPanel(viewModel, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
             }
             val editorScreen: @Composable () -> Unit = {
@@ -275,6 +277,39 @@ private fun OrientationTabs(selected: KeypadOrientation, onSelect: (KeypadOrient
     }
 }
 
+/** Both | D-pad | Number pad: which parts of the keypad are on screen in this orientation. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun KeysShownGroup(selected: KeysShown, onSelect: (KeysShown) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        KeysShown.entries.forEachIndexed { i, choice ->
+            ToggleButton(
+                checked = choice == selected,
+                onCheckedChange = { onSelect(choice) },
+                shapes = when (i) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    KeysShown.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+                // Small side padding so "Number pad" fits in the Paused sheet too.
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.weight(1f).height(40.dp).semantics { role = Role.RadioButton },
+            ) {
+                Text(choice.label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+            }
+        }
+    }
+}
+
 /** Design 12: "Key 5 selected" with Size and Opacity sliders; a hint when nothing is selected. */
 @Composable
 private fun SelectionPanel(viewModel: KeypadEditorViewModel, modifier: Modifier = Modifier) {
@@ -283,13 +318,22 @@ private fun SelectionPanel(viewModel: KeypadEditorViewModel, modifier: Modifier 
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        // Tall enough for a selected key's two sliders, so the screen below doesn't jump.
-        modifier = modifier.fillMaxWidth().heightIn(min = 140.dp),
+        // Tall enough for a selected key (title with Hide/Show, two sliders), so the screen below doesn't jump.
+        modifier = modifier.fillMaxWidth().heightIn(min = 180.dp),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when {
                 placement != null -> {
-                    Text("${placement.key.displayName} selected", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${placement.key.displayName} selected" + if (placement.hidden) " · hidden" else "",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { viewModel.setHidden(placement.key, !placement.hidden) }) {
+                            Text(if (placement.hidden) "Show key" else "Hide key")
+                        }
+                    }
                     PercentSlider("Size", placement.scale, KeyPlacement.MIN_SCALE..KeyPlacement.MAX_SCALE, viewModel::beginChange) {
                         viewModel.setScale(placement.key, it)
                     }
@@ -386,14 +430,14 @@ private fun EditorScreen(
         val k = maxWidth.value / screenW
         GamePreview(orientation, screenW, screenH, k, preview, iconPath)
         val density = LocalDensity.current
-        layout.keys.forEach { placement -> key(placement.key) {
+        layout.keysInUse.forEach { placement -> key(placement.key) {
             val (left, top) = placement.topLeftIn(screenW, screenH)
             val isSelected = placement.key == selected
             val current by rememberUpdatedState(placement)
             Box(
                 Modifier
                     .offset((left * k).dp, (top * k).dp)
-                    .semantics { contentDescription = placement.key.displayName }
+                    .semantics { contentDescription = placement.key.displayName + if (placement.hidden) ", hidden" else "" }
                     .pointerInput(placement.key) { detectTapGestures { onSelect(placement.key) } }
                     .pointerInput(placement.key, k) {
                         var cx = 0f
@@ -416,8 +460,13 @@ private fun EditorScreen(
                         }
                     },
             ) {
-                KeyFace(placement.key, placement.scale * k, emptySet(), Modifier.alpha(placement.opacity))
-                if (isSelected) SelectionMarks(placement.widthDp * k, placement.heightDp * k)
+                // A hidden key stays here, faint, so it can be selected and shown again.
+                KeyFace(placement.key, placement.scale * k, emptySet(), Modifier.alpha(if (placement.hidden) 0.2f else placement.opacity))
+                if (isSelected) {
+                    SelectionMarks(placement.widthDp * k, placement.heightDp * k)
+                } else if (placement.hidden) {
+                    SelectionMarks(placement.widthDp * k, placement.heightDp * k, MaterialTheme.colorScheme.outline, dots = false)
+                }
             }
         } }
     }
@@ -425,8 +474,7 @@ private fun EditorScreen(
 
 /** Design 12: dashed Backlight outline 4dp outside the key, with dots on two corners. */
 @Composable
-private fun SelectionMarks(width: Float, height: Float) {
-    val color = MaterialTheme.colorScheme.primary
+private fun SelectionMarks(width: Float, height: Float, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary, dots: Boolean = true) {
     Canvas(Modifier.size(width.dp, height.dp)) {
         val gap = 4.dp.toPx()
         val r = 14.dp.toPx()
@@ -437,6 +485,7 @@ private fun SelectionMarks(width: Float, height: Float) {
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(r),
             style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
         )
+        if (!dots) return@Canvas
         val dot = 5.dp.toPx()
         drawCircle(color, dot, Offset(-gap - 1.dp.toPx(), -gap - 1.dp.toPx()))
         drawCircle(color, dot, Offset(size.width + gap + 1.dp.toPx(), size.height + gap + 1.dp.toPx()))

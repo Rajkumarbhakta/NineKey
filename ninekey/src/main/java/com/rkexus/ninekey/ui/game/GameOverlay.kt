@@ -73,11 +73,14 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.bridge.Filter
+import com.rkexus.ninekey.bridge.KeypadOrientation
+import com.rkexus.ninekey.bridge.KeysShown
 import com.rkexus.ninekey.bridge.game.GameSession
 import com.rkexus.ninekey.ui.components.GameArt
 import com.rkexus.ninekey.ui.gamesettings.GameSettingsSheet
 import com.rkexus.ninekey.ui.keypad.Keypad
 import com.rkexus.ninekey.ui.keypad.KeypadEditor
+import com.rkexus.ninekey.ui.keypad.KeysShownGroup
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -120,11 +123,12 @@ fun GameOverlay(
     val scope = rememberCoroutineScope()
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val safe = WindowInsets.safeDrawing
+    val orientation = if (landscape) KeypadOrientation.Landscape else KeypadOrientation.Portrait
+    val keypad by (if (landscape) viewModel.landscapeKeypad else viewModel.portraitKeypad)
+        .collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize()) {
         if (started && keypadUsable && !editingKeypad) {
-            val keypad by (if (landscape) viewModel.landscapeKeypad else viewModel.portraitKeypad)
-                .collectAsStateWithLifecycle()
             keypad?.let {
                 Keypad(
                     layout = it,
@@ -176,8 +180,10 @@ fun GameOverlay(
                 iconPath = session.iconPath,
                 playedMs = playedMs,
                 smooth = settings?.let { it.filter != Filter.None },
+                keysShown = keypad?.shown,
                 onResume = session::resume,
                 onSmooth = viewModel::setSmooth,
+                onKeysShown = { viewModel.setKeysShown(orientation, it) },
                 onScreenshot = {
                     scope.launch {
                         val saved = session.takeScreenshot()
@@ -251,8 +257,10 @@ private fun PausedSheet(
     iconPath: String?,
     playedMs: Long,
     smooth: Boolean?,
+    keysShown: KeysShown?,
     onResume: () -> Unit,
     onSmooth: (Boolean) -> Unit,
+    onKeysShown: (KeysShown) -> Unit,
     onScreenshot: () -> Unit,
     onEditKeypad: () -> Unit,
     onGameSettings: () -> Unit,
@@ -304,6 +312,18 @@ private fun PausedSheet(
                 QuickAction(NineKeyIcons.FastForward, "Fast", note = "Soon", onClick = null, modifier = Modifier.weight(1f))
                 QuickAction(NineKeyIcons.Mute, "Mute", note = "Soon", onClick = null, modifier = Modifier.weight(1f))
                 QuickAction(NineKeyIcons.Camera, "Screenshot", onClick = onScreenshot, modifier = Modifier.weight(1f))
+            }
+
+            if (keysShown != null) {
+                // Which parts of the keypad show in the orientation being played.
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Keypad",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    KeysShownGroup(keysShown, onKeysShown)
+                }
             }
 
             Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
