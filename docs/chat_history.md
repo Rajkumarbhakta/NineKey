@@ -638,3 +638,74 @@ Small test games were built for this: Orbit Test (uses a 3D class the core doesn
 
 ### Open question
 - (Behaviour from before) a game counts as started when it sets its first screen, a moment before it draws. For a split second you can see an empty dark screen with the Menu button.
+
+**Rajkumar:** "yes commit", committed as `6d0b349b`.
+
+## 2026-12-17 — Session 2 (cont.): Outline colour, app name, ScaleFX
+
+**Asked:** "what next?", then "3. keep the design color / change the internal name to the app name / and then start working with the upscaling".
+
+### Outline colour
+- **Rajkumar:** keep the design's Outline colour (#4E6B5C), even though it's 2.4:1 on cards. Nothing changed.
+
+### Internal name
+- `settings.gradle`: `rootProject.name` changed from "J2ME Loader" to "NineKey". Android Studio's project name (`.idea/.name`) changed to match. The app ids, packages and the core's own code didn't change.
+
+### ScaleFX upscaling
+ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-shaders. It needs five passes, and the core's renderer only runs one shader.
+
+**Rajkumar decided**
+- **"Small hook in the core"** (other options were the bridge only, through reflection, or a one-pass approximation). This is an agreed exception to "keep the emulator core untouched". It's a few lines in `javax/microedition/lcdui/Canvas.java`, marked "NineKey". With no renderer set, the core behaves as before.
+- **"New filter option":** Screen filter is now None, Smoothing, xBR and ScaleFX. The Smooth preset (and Auto when it picks Smooth) still uses xBR.
+
+**Built**
+- **Core hook** (`Canvas`): a `FrameRenderer` interface and `Canvas.setFrameRenderer`.
+  - The core's GL renderer tells it when its surface is created (with the game's shader setting) and when it's resized.
+  - Each frame, after uploading the frame texture, the core lets it draw. If it returns false, the core draws as before.
+- **`bridge/.../game/ScaleFxRenderer.kt`:** runs only for a game whose shader setting is NineKey's ScaleFX marker.
+  - It runs libretro's five passes unchanged (`assets/ninekey-scalefx`). It removes the `#version` and `#pragma parameter` lines, as RetroArch does, because this phone's GPU rejects the pragma lines.
+  - Passes 0–3 run at the game's size. Passes 0 and 1 use half-float buffers where the GPU can draw into them, otherwise 8-bit.
+  - Pass 4 makes a 3× picture, which is drawn into the game's place on screen with bilinear filtering.
+  - It puts back the core's program, inputs and texture afterwards. If anything fails it hands the frame back to the core.
+- **`BridgeGameActivity`** installs the renderer before the core starts.
+- **Bridge settings:**
+  - `Filter.ScaleFx`;
+  - the shader names are in `NineKeyShaders.kt`;
+  - choosing ScaleFX writes the marker shader (`ninekey/scalefx.vsh/fsh`, a plain pass-through, so the game still shows if the renderer can't run);
+  - software drawing / compatibility mode turns it into Smoothing, as for xBR.
+- **Settings sheet:**
+  - the "ScaleFX" choice reads "Smooth edges made only of the game's own colours", and is disabled without OpenGL, like xBR;
+  - the summary reads "ScaleFX";
+  - the live preview uses a CPU copy of ScaleFX (`ScaleFxPreview.kt`).
+- **Licences screen:** "ScaleFX shader · Sp00kyFox · MIT License" (`licenses/ScaleFX-MIT.txt`).
+
+**Checked (phone R9ZY30X6A8H)**
+- The setting saves and shows in the sheet. The preview shows the gem with rounded, crisp edges.
+- Diamond Rush with ScaleFX:
+  - the log says "ScaleFX on (HalfFloat3 metric buffers)";
+  - enlarged captures show smooth curves with only the game's colours and no blur;
+  - menus and frames update normally;
+  - leaving with Home and coming back still draws ScaleFX;
+  - landscape works (rotation settings put back after);
+  - Exit game returns to the app.
+- First try failed to compile pass 1 (the pragma lines). The core drew the game without the filter, as designed; fixed.
+- Diamond Rush is left on ScaleFX (Whole-number 3×) so you can see it.
+
+### Show frame rate
+**Rajkumar:** "the original j2me allow to show frame rate with a toggle, add that and check".
+- **Decided by me:** the design doesn't show a frame-rate counter. The plan lists "FPS" in the per-game settings sheet, so it's a per-game switch there, under Vibration:
+  - title "Show frame rate", subtitle "Frames per second, top left";
+  - a gauge icon (`NineKeyIcons.Gauge`).
+  - Tell me if you want it in App settings instead (for all games).
+- **Built:**
+  - It uses the core's own counter (the game profile's `showFps`, as in J2ME Loader's settings): green numbers on a dark box, top left of the game.
+  - The bridge has `GameSettings.showFrameRate` and `changeSettings(showFrameRate = …)`.
+  - Changed from the in-game menu, it applies on Resume (`CoreGameSession` hands it to the core with the other picture settings, and the core adds or drops the counter when the surface comes back).
+  - Reset leaves it as it is, like Vibration.
+- **Checked (R9ZY30X6A8H, Diamond Rush):**
+  - the switch shows and saves;
+  - the counter appears at the top left;
+  - the menu runs at 19 fps;
+  - in a level: with ScaleFX 19–20 fps, and with no filter (switched from the in-game menu) 19 fps. The game limits itself to about 20 fps, and ScaleFX doesn't lower it;
+  - turning it off and ScaleFX back on from the in-game menu works on Resume (counter gone, ScaleFX log line again).
+  - Diamond Rush is left on ScaleFX with the counter off.

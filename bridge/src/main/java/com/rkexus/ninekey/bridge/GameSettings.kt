@@ -28,6 +28,9 @@ enum class Filter {
 
     /** Hyllian's xBR-lv2 upscaling shader: rounds off jagged edges, keeps pixels crisp. */
     Xbr,
+
+    /** Sp00kyFox's ScaleFX: smooth edges made only of the game's own colours (NineKey's renderer). */
+    ScaleFx,
 }
 
 enum class Scaling {
@@ -49,10 +52,12 @@ data class GameSettings(
     val preset: Preset,
     val scaling: Scaling,
     val filter: Filter,
-    /** Whether [Filter.Xbr] can run for this game (it needs the core's OpenGL graphics mode). */
+    /** Whether [Filter.Xbr] and [Filter.ScaleFx] can run for this game (they need the core's OpenGL graphics mode). */
     val xbrAvailable: Boolean,
     /** Short buzz on key press. */
     val vibration: Boolean,
+    /** The core's frame counter (frames drawn each second) in the game's top-left corner. */
+    val showFrameRate: Boolean = false,
     /** The whole-number scale used on this phone, e.g. 4. */
     val wholeScale: Int,
     /** How many times bigger the game's screen is when fitted to this phone's screen, e.g. 4.5. */

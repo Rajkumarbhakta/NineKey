@@ -120,6 +120,7 @@ fun GameSettingsSheet(
                 onScaling = viewModel::setScaling,
                 onFilter = viewModel::setFilter,
                 onVibration = viewModel::setVibration,
+                onShowFrameRate = viewModel::setShowFrameRate,
                 onReset = viewModel::reset,
             )
         }
@@ -137,6 +138,7 @@ fun GameSettingsContent(
     onScaling: (Scaling) -> Unit,
     onFilter: (Filter) -> Unit,
     onVibration: (Boolean) -> Unit,
+    onShowFrameRate: (Boolean) -> Unit,
     onReset: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf(Page.Main) }
@@ -164,6 +166,7 @@ fun GameSettingsContent(
                     onOpenFilter = { page = Page.Filter },
                     onOpenScaling = { page = Page.Scaling },
                     onVibration = onVibration,
+                    onShowFrameRate = onShowFrameRate,
                     onReset = onReset,
                 )
                 Page.Filter -> ChoicePage(
@@ -177,6 +180,12 @@ fun GameSettingsContent(
                             else "Needs the OpenGL graphics mode, which this game doesn’t use",
                             enabled = settings.xbrAvailable,
                         ) to Filter.Xbr,
+                        Choice(
+                            "ScaleFX",
+                            if (settings.xbrAvailable) "Smooth edges made only of the game’s own colours"
+                            else "Needs the OpenGL graphics mode, which this game doesn’t use",
+                            enabled = settings.xbrAvailable,
+                        ) to Filter.ScaleFx,
                     ),
                     selected = settings.filter,
                     onBack = { page = Page.Main },
@@ -211,6 +220,7 @@ private fun MainPage(
     onOpenFilter: () -> Unit,
     onOpenScaling: () -> Unit,
     onVibration: (Boolean) -> Unit,
+    onShowFrameRate: (Boolean) -> Unit,
     onReset: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -240,7 +250,8 @@ private fun MainPage(
             SettingRow(NineKeyIcons.Screen, "Scaling", scalingLabel(settings), onClick = onOpenScaling)
             SettingRow(NineKeyIcons.Phone, "Phone skin", "Coming soon", onClick = null)
             SettingRow(NineKeyIcons.Music, "Music", "Coming soon", onClick = null)
-            VibrationRow(settings.vibration, onVibration)
+            SwitchRow(NineKeyIcons.Vibration, "Vibration", "Short buzz on key press", settings.vibration, onVibration)
+            SwitchRow(NineKeyIcons.Gauge, "Show frame rate", "Frames per second, top left", settings.showFrameRate, onShowFrameRate)
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -280,6 +291,7 @@ private fun filterLabel(s: GameSettings): String = when (s.filter) {
     Filter.None -> "None"
     Filter.Smoothing -> "Smoothing"
     Filter.Xbr -> "xBR ${scaleLabel(s.shownScale())}"
+    Filter.ScaleFx -> "ScaleFX"
 }
 
 /** How big each game pixel is on screen with the current scaling. */
@@ -309,9 +321,12 @@ private fun scalingLabel(s: GameSettings): String = when (s.scaling) {
 @Composable
 private fun LivePreview(settings: GameSettings, modifier: Modifier = Modifier) {
     val art = remember { previewArt() }
-    // xBR is worked out once at 4× on a background thread; the preview then scales that.
+    // xBR (4×) and ScaleFX (3×) are worked out once on a background thread; the preview then scales that.
     val xbrArt by produceState<ImageBitmap?>(null, art) {
         value = withContext(Dispatchers.Default) { xbrUpscale(art, XBR_PREVIEW_SCALE) }
+    }
+    val scaleFxArt by produceState<ImageBitmap?>(null, art) {
+        value = withContext(Dispatchers.Default) { scaleFxUpscale(art) }
     }
     val fraction = when (settings.scaling) {
         Scaling.Fit, Scaling.Stretch -> 1f
@@ -320,8 +335,10 @@ private fun LivePreview(settings: GameSettings, modifier: Modifier = Modifier) {
     }
     val scale by animateFloatAsState(fraction, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "preview scale")
     val xbr = xbrArt
+    val scaleFx = scaleFxArt
     val (image, quality) = when {
         settings.filter == Filter.Xbr && xbr != null -> xbr to FilterQuality.Low
+        settings.filter == Filter.ScaleFx && scaleFx != null -> scaleFx to FilterQuality.Low
         settings.filter == Filter.None -> art to FilterQuality.None
         else -> art to FilterQuality.Low
     }
@@ -416,7 +433,7 @@ private fun SettingRow(icon: ImageVector, title: String, value: String, onClick:
 }
 
 @Composable
-private fun VibrationRow(on: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(icon: ImageVector, title: String, subtitle: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -426,10 +443,10 @@ private fun VibrationRow(on: Boolean, onChange: (Boolean) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(NineKeyIcons.Vibration, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Vibration", style = MaterialTheme.typography.bodyLarge)
-            Text("Short buzz on key press", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(
             checked = on,

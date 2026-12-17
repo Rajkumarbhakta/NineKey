@@ -347,10 +347,10 @@ internal class CoreBridge @Inject constructor(
             profile.parallelRedrawScreen = false
             profile.screenWidth = DEFAULT_WIDTH
             profile.screenHeight = DEFAULT_HEIGHT
-            // Same picture as before, but software drawing can't run the xBR filter.
+            // Same picture as before, but software drawing can't run the shader filters.
             val fit = screenFit(profile)
             val look = profile.look()
-            val filter = if (look.filter == Filter.Xbr) Filter.Smoothing else look.filter
+            val filter = if (look.filter.needsShaders) Filter.Smoothing else look.filter
             profile.applyLook(Look.of(look.scaling, filter, fit), fit)
             ProfilesManager.saveConfig(profile)
         }
@@ -392,17 +392,24 @@ internal class CoreBridge @Inject constructor(
         // Games that follow the defaults pick up the change when they next start.
     }
 
-    override suspend fun changeSettings(key: String, scaling: Scaling?, filter: Filter?, vibration: Boolean?) {
+    override suspend fun changeSettings(
+        key: String,
+        scaling: Scaling?,
+        filter: Filter?,
+        vibration: Boolean?,
+        showFrameRate: Boolean?,
+    ) {
         withContext(Dispatchers.IO) {
             val profile = loadOrCreateProfile(key) ?: return@withContext
             if (scaling != null || filter != null) {
                 val current = profile.look()
                 val fit = screenFit(profile)
                 val wanted = filter ?: current.filter
-                val usable = if (wanted == Filter.Xbr && !profile.canRunShaders()) Filter.Smoothing else wanted
+                val usable = if (wanted.needsShaders && !profile.canRunShaders()) Filter.Smoothing else wanted
                 profile.applyLook(Look.of(scaling ?: current.scaling, usable, fit), fit)
             }
             vibration?.let { profile.vkFeedback = it }
+            showFrameRate?.let { profile.showFps = it }
             ProfilesManager.saveConfig(profile)
         }
         metaDao.insertIfMissing(GameMeta(gameKey = key))
@@ -440,6 +447,7 @@ internal class CoreBridge @Inject constructor(
             filter = shown.filter,
             xbrAvailable = profile.canRunShaders(),
             vibration = if (meta?.vibrationTuned == true) profile.vkFeedback else app.haptics,
+            showFrameRate = profile.showFps,
             wholeScale = fit.wholeScale,
             fitScale = fit.fitScale,
             autoPicks = fit.autoPicks,
@@ -589,16 +597,15 @@ private data class Look(val scaling: Scaling, val filter: Filter, val wholeScale
     }
 }
 
-/** Where NineKey's shaders live, inside the core's shaders folder and in the bridge's assets. */
-private const val SHADER_FOLDER = "ninekey"
-private const val SHADER_ASSETS = "ninekey-shaders"
-private const val XBR_VERTEX = "$SHADER_FOLDER/xbr-lv2.vsh"
-private const val XBR_FRAGMENT = "$SHADER_FOLDER/xbr-lv2.fsh"
-
 /** The core only runs shaders in its OpenGL ES graphics mode (1). */
 private fun ProfileModel.canRunShaders() = graphicsMode == 1
 
 private fun ProfileModel.usesXbr() = shader?.fragment == XBR_FRAGMENT
+
+private fun ProfileModel.usesScaleFx() = shader?.fragment == SCALEFX_MARKER_FRAGMENT
+
+/** The filters that need shaders, which only the core's OpenGL graphics mode runs. */
+private val Filter.needsShaders get() = this == Filter.Xbr || this == Filter.ScaleFx
 
 // The core's scale types: 0 = no scaling (times screenScaleRatio %), 1 = fit, 2 = stretch.
 private fun ProfileModel.look(): Look {
@@ -610,6 +617,7 @@ private fun ProfileModel.look(): Look {
     val whole = if (scaling == Scaling.WholeNumber) screenScaleRatio / 100 else 0
     val filter = when {
         usesXbr() -> Filter.Xbr
+        usesScaleFx() -> Filter.ScaleFx
         screenFilter -> Filter.Smoothing
         else -> Filter.None
     }
@@ -630,8 +638,14 @@ private fun ProfileModel.applyLook(look: Look, fit: ScreenFit) {
             fragment = XBR_FRAGMENT
             values = floatArrayOf(scale, 0f, 0f, 0f)
         }
-    } else if (usesXbr()) {
-        // Only NineKey's own shader is removed; one the user set up in the core stays.
+    } else if (look.filter == Filter.ScaleFx) {
+        // NineKey's renderer runs ScaleFX's passes; the marker tells it to (see ScaleFxRenderer).
+        shader = ShaderInfo("ScaleFX", "Sp00kyFox").apply {
+            vertex = SCALEFX_MARKER_VERTEX
+            fragment = SCALEFX_MARKER_FRAGMENT
+        }
+    } else if (usesXbr() || usesScaleFx()) {
+        // Only NineKey's own shaders are removed; one the user set up in the core stays.
         shader = null
     }
     when (look.scaling) {

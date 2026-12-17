@@ -49,6 +49,7 @@ private val nineKeyLicences = listOf(
     Licence("J2ME Loader", "Nikita Shakarun and contributors · Apache License 2.0", "licenses/Apache-2.0.txt"),
     Licence("JL-Mod", "Yury Kharchenko · Apache License 2.0", "licenses/Apache-2.0.txt"),
     Licence("xBR shader", "Hyllian · MIT License", "licenses/xBR-MIT.txt"),
+    Licence("ScaleFX shader", "Sp00kyFox · MIT License", "licenses/ScaleFX-MIT.txt"),
     Licence("Inter", "The Inter Project Authors · SIL Open Font License 1.1", "licenses/Inter-OFL.txt"),
     Licence("Space Grotesk", "The Space Grotesk Project Authors · SIL Open Font License 1.1", "licenses/SpaceGrotesk-OFL.txt"),
     Licence(

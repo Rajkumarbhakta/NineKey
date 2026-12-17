@@ -168,10 +168,12 @@ internal class CoreGameSession(
         Canvas.setFilterBitmap(profile.screenFilter)
         profile.shader?.dir = Config.getEmulatorDir() + Config.SHADERS_DIR
         Canvas.setShaderFilter(profile.shader)
+        // The core adds or drops its frame counter when the surface comes back.
+        Canvas.setShowFps(profile.showFps)
         return true
     }
 
-    /** The core builds its renderer (filter, shader, scale) when the surface is created. */
+    /** The core builds its renderer (filter, shader, scale, frame counter) when the surface is created. */
     private fun recreateSurface() {
         val surface = gameSurface() ?: return
         surface.visibility = View.INVISIBLE
@@ -384,10 +386,11 @@ private data class Picture(
     val shaderVertex: String?,
     val shaderFragment: String?,
     val shaderValues: List<Float>?,
+    val showFps: Boolean,
 ) {
     constructor(p: ProfileModel) : this(
         p.screenGravity, p.screenScaleType, p.screenScaleRatio, p.screenFilter,
-        p.shader?.vertex, p.shader?.fragment, p.shader?.values?.toList(),
+        p.shader?.vertex, p.shader?.fragment, p.shader?.values?.toList(), p.showFps,
     )
 }
 

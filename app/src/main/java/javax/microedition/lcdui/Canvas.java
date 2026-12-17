@@ -185,6 +185,29 @@ public abstract class Canvas extends Displayable {
 		Canvas.shaderFilter = shader;
 	}
 
+	// NineKey: hook for multi-pass filters (ScaleFX). Set by NineKey's bridge before the game
+	// starts; null (the default) leaves the core drawing frames exactly as before.
+	private static FrameRenderer frameRenderer;
+
+	/** NineKey: draws each frame in OpenGL mode instead of the core's single shader. GL thread. */
+	public interface FrameRenderer {
+		/** {@code shader}: the game's shader setting, null for none. */
+		void onSurfaceCreated(ShaderInfo shader);
+
+		void onSurfaceChanged(int width, int height);
+
+		/**
+		 * Draws the frame, which is in {@code texture} (width × height, on texture unit 0), into
+		 * the screen quad in {@code vbo} (x, y, u, v per corner). False: the core draws it instead.
+		 */
+		boolean drawFrame(int texture, int width, int height, FloatBuffer vbo);
+	}
+
+	/** NineKey: see {@link FrameRenderer}. */
+	public static void setFrameRenderer(FrameRenderer renderer) {
+		Canvas.frameRenderer = renderer;
+	}
+
 	public static void setScale(int screenGravity, int scaleType, int scaleRatio) {
 		Canvas.screenGravity = screenGravity;
 		Canvas.scaleType = scaleType;
@@ -864,6 +887,7 @@ public abstract class Canvas extends Displayable {
 			if (shaderFilter != null && shaderFilter.values != null && program.uSetting >= 0) {
 				glUniform4fv(program.uSetting, 1, shaderFilter.values, 0);
 			}
+			if (frameRenderer != null) frameRenderer.onSurfaceCreated(shaderFilter); // NineKey
 			isStarted = true;
 		}
 
@@ -873,15 +897,26 @@ public abstract class Canvas extends Displayable {
 			if (program.uPixelDelta >= 0) {
 				glUniform2f(program.uPixelDelta, 1.0f / width, 1.0f / height);
 			}
+			if (frameRenderer != null) frameRenderer.onSurfaceChanged(width, height); // NineKey
 		}
 
 		@Override
 		public void onDrawFrame(GL10 gl) {
 			glClear(GL_COLOR_BUFFER_BIT);
+			int frameWidth, frameHeight;
 			synchronized (bufferLock) {
-				GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, offscreenCopy.getBitmap(), 0);
+				Bitmap frame = offscreenCopy.getBitmap();
+				frameWidth = frame.getWidth();
+				frameHeight = frame.getHeight();
+				GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, frame, 0);
 			}
-			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			boolean drawn = false;
+			if (frameRenderer != null) { // NineKey
+				synchronized (vbo) {
+					drawn = frameRenderer.drawFrame(bgTextureId[0], frameWidth, frameHeight, vbo);
+				}
+			}
+			if (!drawn) glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 			if (fpsCounter != null) {
 				fpsCounter.increment();
 			}

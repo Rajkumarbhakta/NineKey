@@ -15,6 +15,7 @@ import com.rkexus.ninekey.bridge.GameFailure
 import com.rkexus.ninekey.bridge.GameFailure.Companion.putInto
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Qualifier
+import javax.microedition.lcdui.Canvas
 import javax.microedition.lcdui.Displayable
 import javax.microedition.shell.MicroActivity
 import javax.microedition.shell.NineKeyMicroActivity
@@ -52,6 +53,8 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
             }.getOrDefault(false)
             if (!sent) previous?.uncaughtException(thread, error)
         }
+        // Draws ScaleFX for a game that uses it; any other game is drawn by the core as before.
+        Canvas.setFrameRenderer(ScaleFxRenderer(applicationContext.assets))
         super.onCreate(savedInstanceState)
         applyBarColours()
     }
