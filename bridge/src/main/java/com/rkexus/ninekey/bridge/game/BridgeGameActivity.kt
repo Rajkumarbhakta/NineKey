@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import androidx.activity.SystemBarStyle
@@ -13,13 +14,20 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.rkexus.ninekey.bridge.GameFailure
 import com.rkexus.ninekey.bridge.GameFailure.Companion.putInto
+import com.rkexus.ninekey.bridge.SCALEFX_SCALE
+import com.rkexus.ninekey.bridge.scaleFxUpscale
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Qualifier
 import javax.microedition.lcdui.Canvas
 import javax.microedition.lcdui.Displayable
+import javax.microedition.lcdui.Image
 import javax.microedition.shell.MicroActivity
 import javax.microedition.shell.NineKeyMicroActivity
 import kotlin.system.exitProcess
+import ru.playsoftware.j2meloader.config.Config
 import ru.playsoftware.j2meloader.util.Constants
 import ru.playsoftware.j2meloader.R as CoreR
 
@@ -55,8 +63,37 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
         }
         // Draws ScaleFX for a game that uses it; any other game is drawn by the core as before.
         Canvas.setFrameRenderer(ScaleFxRenderer(applicationContext.assets))
+        applyHdSprites()
         super.onCreate(savedInstanceState)
         applyBarColours()
+    }
+
+    /**
+     * HD sprites (spike): a game with a `ninekey-hd` file in its settings folder is drawn at 3×
+     * inside the core, its artwork upscaled once with ScaleFX as it loads.
+     */
+    private fun applyHdSprites() {
+        val key = gameKey()
+        val on = key.isNotEmpty() && File(File(Config.getConfigsDir(), key), "ninekey-hd").isFile
+        if (!on) {
+            Image.setHd(1, null)
+            return
+        }
+        val count = AtomicInteger()
+        val totalMs = AtomicLong()
+        Image.setHd(SCALEFX_SCALE) { src, scale ->
+            if (scale != SCALEFX_SCALE) return@setHd null
+            val start = SystemClock.elapsedRealtime()
+            val out = scaleFxUpscale(src, alphaAware = true)
+            val ms = SystemClock.elapsedRealtime() - start
+            val n = count.incrementAndGet()
+            val total = totalMs.addAndGet(ms)
+            if (n <= 5 || n % 25 == 0 || ms > 100) {
+                Log.i(TAG, "HD artwork #$n ${src.width}×${src.height} in $ms ms (total $total ms)")
+            }
+            out
+        }
+        Log.i(TAG, "HD sprites on (3×)")
     }
 
     /**
