@@ -77,6 +77,7 @@ import com.rkexus.ninekey.bridge.Filter
 import com.rkexus.ninekey.bridge.KeypadOrientation
 import com.rkexus.ninekey.bridge.KeysShown
 import com.rkexus.ninekey.bridge.game.GameSession
+import com.rkexus.ninekey.bridge.game.PORTRAIT_MENU_STRIP_DP
 import com.rkexus.ninekey.ui.components.GameArt
 import com.rkexus.ninekey.ui.gamesettings.GameSettingsSheet
 import com.rkexus.ninekey.ui.keypad.Keypad
@@ -87,6 +88,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val MENU_TIP_MS = 3_000L
+private const val MENU_BUTTON_HEIGHT_DP = 36
 
 /**
  * Everything NineKey draws over a running game (designs 09–11, 13). Draws nothing over most of
@@ -140,15 +142,35 @@ fun GameOverlay(
             }
         }
 
+        val screenshot: () -> Unit = {
+            scope.launch {
+                val saved = session.takeScreenshot()
+                snackbar.showSnackbar(if (saved) "Screenshot saved to Pictures/NineKey" else "Couldn’t save the screenshot")
+            }
+        }
+
         if (started && !paused && !editingKeypad) {
-            MenuButton(
-                compact = landscape,
-                onClick = session::pause,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .windowInsetsPadding(safe.only(WindowInsetsSides.Top + WindowInsetsSides.End))
-                    .padding(top = 12.dp, end = 12.dp),
-            )
+            if (landscape) {
+                // Design 13: the round pause button in the corner, beside the game.
+                MenuButton(
+                    compact = true,
+                    onClick = session::pause,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .windowInsetsPadding(safe.only(WindowInsetsSides.Top + WindowInsetsSides.End))
+                        .padding(top = 12.dp, end = 12.dp),
+                )
+            } else {
+                // Design 10: in the strip the bridge keeps above the game, so nothing covers it.
+                TopStrip(
+                    title = session.title,
+                    onScreenshot = screenshot,
+                    onMenu = session::pause,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(safe.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+                )
+            }
         }
 
         AnimatedVisibility(visible = paused, enter = fadeIn(), exit = fadeOut()) {
@@ -185,12 +207,7 @@ fun GameOverlay(
                 onResume = session::resume,
                 onSmooth = viewModel::setSmooth,
                 onKeysShown = { viewModel.setKeysShown(orientation, it) },
-                onScreenshot = {
-                    scope.launch {
-                        val saved = session.takeScreenshot()
-                        snackbar.showSnackbar(if (saved) "Screenshot saved to Pictures/NineKey" else "Couldn’t save the screenshot")
-                    }
-                },
+                onScreenshot = screenshot,
                 onEditKeypad = session::openKeypadEditor,
                 onGameSettings = { showSettings = true },
                 onExit = session::exit,
@@ -232,6 +249,45 @@ fun GameOverlay(
     }
 }
 
+/**
+ * The strip above a portrait game: the game's name, a quick screenshot button and the Menu pill
+ * (design 10, with the buttons' space above and below cut to keep the game clear of the keypad).
+ */
+@Composable
+private fun TopStrip(title: String, onScreenshot: () -> Unit, onMenu: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(PORTRAIT_MENU_STRIP_DP.dp)
+            .padding(start = 16.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Surface(
+            onClick = onScreenshot,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .size(MENU_BUTTON_HEIGHT_DP.dp)
+                .semantics { contentDescription = "Take a screenshot" },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(NineKeyIcons.Camera, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        }
+        MenuButton(compact = false, onClick = onMenu)
+    }
+}
+
 /** Design 10: "⏸ Menu" pill; landscape (design 13) uses the round pause button. */
 @Composable
 private fun MenuButton(compact: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -241,7 +297,7 @@ private fun MenuButton(compact: Boolean, onClick: () -> Unit, modifier: Modifier
         color = MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier
-            .height(36.dp)
+            .height(MENU_BUTTON_HEIGHT_DP.dp)
             .semantics { contentDescription = "Menu: pause the game" },
     ) {
         Row(

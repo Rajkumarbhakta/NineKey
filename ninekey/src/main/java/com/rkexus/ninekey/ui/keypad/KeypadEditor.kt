@@ -92,6 +92,7 @@ import com.rkexus.ninekey.bridge.KeypadKey
 import com.rkexus.ninekey.bridge.KeypadLayout
 import com.rkexus.ninekey.bridge.KeypadOrientation
 import com.rkexus.ninekey.bridge.KeysShown
+import com.rkexus.ninekey.bridge.game.PORTRAIT_MENU_STRIP_DP
 import com.rkexus.ninekey.ui.components.GameArt
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 import kotlin.math.roundToInt
@@ -527,7 +528,7 @@ private fun SelectionMarks(width: Float, height: Float, color: androidx.compose.
 }
 
 /**
- * Where the game sits while playing (top in portrait, centred in landscape), faded to 35 %
+ * Where the game sits while playing (below the Menu strip in portrait, centred in landscape), faded to 35 %
  * like the design: its current screen in game, else its icon on a tile.
  */
 @Composable
@@ -535,15 +536,17 @@ private fun GamePreview(orientation: KeypadOrientation, screenW: Float, screenH:
     val ratio = preview?.let { it.width.toFloat() / it.height } ?: if (orientation == KeypadOrientation.Portrait) 3f / 4f else 4f / 3f
     val w: Float
     val h: Float
-    if (screenW / screenH < ratio) {
+    val strip = if (orientation == KeypadOrientation.Portrait) PORTRAIT_MENU_STRIP_DP.toFloat() else 0f
+    val gameH = screenH - strip
+    if (screenW / gameH < ratio) {
         w = screenW
         h = screenW / ratio
     } else {
-        h = screenH
-        w = screenH * ratio
+        h = gameH
+        w = gameH * ratio
     }
     val left = (screenW - w) / 2
-    val top = if (orientation == KeypadOrientation.Portrait) 0f else (screenH - h) / 2
+    val top = if (orientation == KeypadOrientation.Portrait) strip else (screenH - h) / 2
     val modifier = Modifier
         .offset((left * k).dp, (top * k).dp)
         .size((w * k).dp, (h * k).dp)

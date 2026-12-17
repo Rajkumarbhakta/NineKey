@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Process
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
@@ -19,6 +20,7 @@ import javax.microedition.lcdui.Canvas
 import javax.microedition.lcdui.Displayable
 import javax.microedition.shell.MicroActivity
 import javax.microedition.shell.NineKeyMicroActivity
+import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 import ru.playsoftware.j2meloader.util.Constants
 import ru.playsoftware.j2meloader.R as CoreR
@@ -57,6 +59,35 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
         Canvas.setFrameRenderer(ScaleFxRenderer(applicationContext.assets))
         super.onCreate(savedInstanceState)
         applyBarColours()
+        keepCoreOverlayOnGame()
+        applyMenuStrip()
+    }
+
+    /**
+     * Design 10: in portrait the game sits below a strip that holds the game's name and
+     * NineKey's buttons, so they never cover the game. Landscape (design 13) keeps the whole height for the game.
+     */
+    private fun applyMenuStrip() {
+        val container = binding?.displayableContainer ?: return
+        val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        val strip = if (portrait) (PORTRAIT_MENU_STRIP_DP * resources.displayMetrics.density).roundToInt() else 0
+        val params = container.layoutParams as ViewGroup.MarginLayoutParams
+        if (params.topMargin != strip) {
+            params.topMargin = strip
+            container.layoutParams = params
+        }
+    }
+
+    /**
+     * The core draws its own extras (the frame-rate counter) on an overlay placed where it
+     * thinks the game starts, just under the status bar. Keep it on the game's actual top edge,
+     * below the Menu strip, after every layout (the core resets it whenever insets change).
+     */
+    private fun keepCoreOverlayOnGame() {
+        val binding = binding ?: return
+        binding.root.viewTreeObserver.addOnGlobalLayoutListener {
+            binding.overlayView.setLocation(0, binding.displayableContainer.top)
+        }
     }
 
     /**
@@ -93,6 +124,7 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
         window.decorView.post {
             applyBarColours()
             applyStatusBar()
+            applyMenuStrip()
         }
     }
 
@@ -178,6 +210,12 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
 annotation class GameActivityClass
 
 private const val TAG = "NineKeyGame"
+
+/**
+ * Height of the strip above a portrait game that holds the game's name, the screenshot button
+ * and the Menu button (design 10, with less space around the buttons).
+ */
+const val PORTRAIT_MENU_STRIP_DP = 48
 
 /** NineKey's Night (#0B1611), as in the app. */
 private const val STATUS_STRIP_COLOR = 0xFF0B1611.toInt()

@@ -709,3 +709,71 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
   - in a level: with ScaleFX 19–20 fps, and with no filter (switched from the in-game menu) 19 fps. The game limits itself to about 20 fps, and ScaleFX doesn't lower it;
   - turning it off and ScaleFX back on from the in-game menu works on Resume (counter gone, ScaleFX log line again).
   - Diamond Rush is left on ScaleFX with the counter off.
+
+### Committed: ScaleFX, Show frame rate, name
+- Committed as `5531ce2e` on `spike/bridge` ("ScaleFX screen filter; Show frame rate setting; project named NineKey").
+
+### 30–60 fps? (answer only)
+**Rajkumar:** "can we make it 30 to 60 fps with some upscale or anything?"
+- **Answer:** no. Diamond Rush limits itself to about 20 fps (NineKey's frame limit is off), and upscaling can't add frames.
+- **Options given:**
+  - fast-forward (plan v1.2);
+  - a "smooth motion" frame-blending experiment;
+  - leave it.
+- No choice made yet.
+
+### "Real graphics upgrade" without AI: HD sprites spike
+**Rajkumar** asked for something like Minecraft shaders ("a real graphics upgrade, not a smoothing"), then "can we do it without AI?", then "ok go ahead".
+- **Idea:** 2D games hand the core their artwork piece by piece. So NineKey upscales each piece once with ScaleFX when the game loads it, and draws the whole game at 3× inside the core. Shapes and text are drawn at full resolution too.
+- **Branch:** `spike/hd-sprites` (from `5531ce2e`). Throwaway: it changes the core (`Image`, `Graphics`, `Canvas`, `CanvasWrapper`) far beyond the agreed ScaleFX hook. Not committed.
+- **Built:**
+  - `Image` keeps the game's size but can hold a 3× bitmap (mutable surfaces), and an upscaled copy of loaded artwork made on a background thread;
+  - `Graphics` draws on 3× surfaces in game coordinates and uses the HD copy when it's ready;
+  - `getRGB` / `getPixels` still return game-size pixels;
+  - the CPU ScaleFX moved from `:ninekey` to `:bridge` (`ScaleFxCpu.kt`) with an alpha-aware mode (see-through next to solid counts as an edge), and the settings preview uses it from there;
+  - switched on per game by a `ninekey-hd` file in the game's settings folder (spike only).
+- **Checked (R9ZY30X6A8H, Diamond Rush):**
+  - menus, loading screen and level all draw and play;
+  - still 19–20 fps;
+  - about 850 pieces of artwork upscaled: 5.2 s of background work in all, about 1 ms each after the first few (the first ones take 50–600 ms while the code warms up). Pieces show plain for a moment until their HD copy is ready.
+- **Compared with the ScaleFX screen filter** (same level-start frame, enlarged):
+  - **better:** characters keep a clean outline against the background (the filter blends sprite edges into the background); text and the loading screen look crisper;
+  - **worse:** visible seams in tiled backgrounds (roots and bricks break at tile edges), because each tile is smoothed without knowing its neighbours on the map;
+  - **same:** HUD and large pictures.
+- **Not checked:** 3D games (likely broken), memory on low-end phones (artwork and surfaces use 9× the pixels), other games.
+- **Testing note:** quick `adb` taps are often missed by Diamond Rush in every build (it checks keys once per frame). Hold keys for about 250 ms when testing.
+- Phone left as before: committed build installed, Diamond Rush on ScaleFX, counter off, no `ninekey-hd` file.
+
+### Menu button covered the game (fixed, not committed)
+**Rajkumar:** the pause/Menu button hides part of the game ("see the original design, it's above the game"), with a screenshot: in Diamond Rush the Menu pill covered the silver key counter.
+- **Design 10:** the Menu pill sits in its own strip above the game (12dp, the 36dp pill, 12dp); the game starts below it. Design 13 (landscape) keeps the round pause button beside the game.
+- **Branch:** the HD-sprites code was put in a git stash ("spike/hd-sprites: HD sprites proof of concept (uncommitted)") and this was done on `spike/bridge`.
+- **Built (bridge only, core untouched):**
+  - in portrait, `BridgeGameActivity` gives the core's game container a 60dp top margin (`PORTRAIT_MENU_STRIP_DP`), again after each rotation; landscape keeps 0;
+  - the core's own overlay (frame-rate counter) is placed on the game's real top edge after every layout, because the core would put it just under the status bar;
+  - the overlay centres the Menu pill in that strip;
+  - the keypad editor's preview puts the game below the strip too.
+- **Checked (R9ZY30X6A8H, Diamond Rush):**
+  - the game starts below the Menu pill; the whole top bar shows (both key counters);
+  - the frame-rate counter sits at the game's top-left;
+  - landscape uses the full height (no strip); back in portrait the strip returns;
+  - the keypad editor's preview starts below the strip.
+- **Side effect:** the game's bottom edge moved down 60dp. On this phone it now runs about 6dp under the top of the Left/Right soft keys (only the frame of the game's bottom bar; its numbers still show).
+- **Seen in passing (not from this change):** the keypad editor's preview shows a dark area instead of the game's picture.
+
+### Top strip: smaller, game name, screenshot button (not committed)
+**Rajkumar** (marked-up screenshot): the soft keys now overlap the bottom of the game. Asked to:
+- reduce the space above and below the Menu button;
+- add the game's name on the left;
+- add a quick screenshot button next to Menu.
+- **Built:**
+  - the strip is 48dp (6dp above and below the 36dp pill) instead of 60dp;
+  - `TopStrip` in `GameOverlay` shows the game's name (titleMedium, one line, cut with … when long), then a round 36dp screenshot button (camera icon, "Take a screenshot" for TalkBack), then the Menu pill;
+  - the button saves like the pause menu's Screenshot (same message: "Screenshot saved to Pictures/NineKey");
+  - landscape is unchanged (round pause button only).
+- **Decided by me:** the button's style matches the Menu pill (same colour and height).
+- **Checked (R9ZY30X6A8H, Diamond Rush):**
+  - the name, screenshot button and Menu sit in the strip;
+  - the game's bottom edge now ends above the soft keys;
+  - the screenshot button saved `Diamond_Rush_20261217-203757.png` and showed the message (it covers the strip for a few seconds);
+  - Menu opens the pause menu (strip hidden while paused) and Exit game works.
