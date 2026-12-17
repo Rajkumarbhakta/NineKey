@@ -24,6 +24,8 @@ import android.graphics.Rect;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import javax.microedition.lcdui.game.Sprite;
 import javax.microedition.shell.AppClassLoader;
@@ -31,21 +33,100 @@ import javax.microedition.shell.AppClassLoader;
 import ru.playsoftware.j2meloader.util.PNGUtils;
 
 public class Image {
+	// NineKey HD sprites (spike): with an HD scale above 1, drawing surfaces are backed by a
+	// bitmap that many times bigger, and artwork loaded from the game's files gets an upscaled
+	// copy (made once, in the background) that is drawn in its place. Sizes the game sees stay
+	// the game's own. Scale 1 (the default) leaves everything as before.
+	private static int hdScale = 1;
+	private static HdUpscaler hdUpscaler;
+	private static ExecutorService hdExecutor;
+
+	/** NineKey: makes the upscaled copy of a piece of artwork. Called on a background thread. */
+	public interface HdUpscaler {
+		/** {@code src} upscaled by exactly {@code scale}, or null to keep the original. */
+		Bitmap upscale(Bitmap src, int scale);
+	}
+
+	/** NineKey: set before the game starts; scale 1 turns HD off. */
+	public static void setHd(int scale, HdUpscaler upscaler) {
+		hdScale = Math.max(1, scale);
+		hdUpscaler = upscaler;
+		if (hdScale > 1 && upscaler != null && hdExecutor == null) {
+			hdExecutor = Executors.newSingleThreadExecutor(r -> {
+				Thread t = new Thread(r, "NineKeyHd");
+				t.setDaemon(true);
+				t.setPriority(Thread.MIN_PRIORITY);
+				return t;
+			});
+		}
+	}
+
 	private Bitmap bitmap;
 	private Graphics graphics;
 	private final Rect bounds;
 	private boolean isBlackWhiteAlpha;
+	/** Backing pixels per game pixel: above 1 for an HD drawing surface. */
+	private final int pixelScale;
+	/** The upscaled copy of this artwork, once made, and its scale. */
+	private volatile Bitmap hdBitmap;
+	private volatile int hdBitmapScale = 1;
 
 	public Image(Bitmap bitmap) {
+		this(bitmap, 1);
+	}
+
+	Image(Bitmap bitmap, int pixelScale) {
 		if (bitmap == null) {
 			throw new NullPointerException();
 		}
 		this.bitmap = bitmap;
-		bounds = new Rect(0, 0, bitmap.getWidth(), bitmap.getHeight());
+		this.pixelScale = pixelScale;
+		bounds = new Rect(0, 0, bitmap.getWidth() / pixelScale, bitmap.getHeight() / pixelScale);
 	}
 
 	public Bitmap getBitmap() {
 		return bitmap;
+	}
+
+	/** NineKey: backing pixels per game pixel of {@link #getBitmap()}. */
+	public int getPixelScale() {
+		return pixelScale;
+	}
+
+	/** NineKey: the backing bitmap's whole area (the game's size times the pixel scale). */
+	public Rect getPixelBounds() {
+		return new Rect(0, 0, bounds.right * pixelScale, bounds.bottom * pixelScale);
+	}
+
+	/** NineKey: the bitmap to draw: the upscaled copy once it's made, otherwise the backing one. */
+	Bitmap getDrawBitmap() {
+		Bitmap hd = hdBitmap;
+		return hd != null ? hd : bitmap;
+	}
+
+	/** NineKey: pixels per game pixel of {@code drawBitmap}, from {@link #getDrawBitmap()}. */
+	int getDrawScale(Bitmap drawBitmap) {
+		return drawBitmap == bitmap ? pixelScale : hdBitmapScale;
+	}
+
+	/** NineKey: artwork from the game's files gets its upscaled copy made in the background. */
+	private Image asArtwork() {
+		HdUpscaler upscaler = hdUpscaler;
+		int scale = hdScale;
+		if (scale > 1 && upscaler != null && pixelScale == 1) {
+			hdExecutor.execute(() -> {
+				try {
+					Bitmap hd = upscaler.upscale(bitmap, scale);
+					if (hd != null) {
+						hdBitmapScale = scale;
+						hdBitmap = hd;
+					}
+				} catch (Throwable e) {
+					android.util.Log.w("NineKeyHd", "upscale failed", e);
+				}
+			});
+		}
+		return this;
 	}
 
 	public static Image createImage(int width, int height) {
@@ -53,9 +134,10 @@ public class Image {
 	}
 
 	public static Image createImage(int width, int height, int argb) {
-		Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+		int scale = hdScale;
+		Bitmap bitmap = Bitmap.createBitmap(width * scale, height * scale, Bitmap.Config.ARGB_8888);
 		if (argb != 0) bitmap.eraseColor(argb);
-		return new Image(bitmap);
+		return new Image(bitmap, scale);
 	}
 
 	public static Image createImage(String resname) throws IOException {
@@ -69,7 +151,7 @@ public class Image {
 		if (b == null) {
 			throw new IOException("Can't decode image: " + resname);
 		}
-		return new Image(b);
+		return new Image(b).asArtwork();
 	}
 
 	public static Image createImage(InputStream stream) throws IOException {
@@ -77,7 +159,7 @@ public class Image {
 		if (b == null) {
 			throw new IOException("Can't decode image");
 		}
-		return new Image(b);
+		return new Image(b).asArtwork();
 	}
 
 	public static Image createImage(byte[] imageData, int imageOffset, int imageLength) {
@@ -85,17 +167,24 @@ public class Image {
 		if (b == null) {
 			throw new IllegalArgumentException("Can't decode image");
 		}
-		return new Image(b);
+		return new Image(b).asArtwork();
 	}
 
 	public static Image createImage(Image image, int x, int y, int width, int height, int transform) {
-		Matrix m = transform == 0 ? null : Sprite.transformMatrix(transform, width / 2.0f, height / 2.0f);
-		return new Image(Bitmap.createBitmap(image.bitmap, x, y, width, height, m, false));
+		int s = image.pixelScale;
+		Matrix m = transform == 0 ? null : Sprite.transformMatrix(transform, width * s / 2.0f, height * s / 2.0f);
+		Image region = new Image(Bitmap.createBitmap(image.bitmap, x * s, y * s, width * s, height * s, m, false), s);
+		return image.hdBitmap != null || image.isArtworkSource() ? region.asArtwork() : region;
+	}
+
+	/** NineKey: an image whose pieces are artwork too (it was loaded from the game's files). */
+	private boolean isArtworkSource() {
+		return pixelScale == 1 && !bitmap.isMutable() && hdScale > 1;
 	}
 
 	public static Image createImage(Image source) {
 		if (source.isMutable())
-			return new Image(Bitmap.createBitmap(source.bitmap));
+			return new Image(Bitmap.createBitmap(source.bitmap), source.pixelScale);
 		return source;
 	}
 
@@ -108,7 +197,7 @@ public class Image {
 			}
 			rgb = tmp;
 		}
-		return new Image(Bitmap.createBitmap(rgb, width, height, Bitmap.Config.ARGB_8888));
+		return new Image(Bitmap.createBitmap(rgb, width, height, Bitmap.Config.ARGB_8888)).asArtwork();
 	}
 
 	public Graphics getGraphics() {
@@ -128,16 +217,29 @@ public class Image {
 	}
 
 	public void getRGB(int[] rgbData, int offset, int scanlength, int x, int y, int width, int height) {
-		bitmap.getPixels(rgbData, offset, scanlength, x, y, width, height);
+		int s = pixelScale;
+		if (s == 1) {
+			bitmap.getPixels(rgbData, offset, scanlength, x, y, width, height);
+			return;
+		}
+		// NineKey: one backing pixel (the middle one) for each game pixel.
+		int[] row = new int[width * s];
+		for (int j = 0; j < height; j++) {
+			bitmap.getPixels(row, 0, width * s, x * s, (y + j) * s + s / 2, width * s, 1);
+			int d = offset + j * scanlength;
+			for (int i = 0; i < width; i++) {
+				rgbData[d + i] = row[i * s + s / 2];
+			}
+		}
 	}
 
 	void copyTo(Image dst) {
-		dst.getSingleGraphics().getCanvas().drawBitmap(bitmap, bounds, bounds, null);
+		dst.getSingleGraphics().getCanvas().drawBitmap(bitmap, getPixelBounds(), bounds, null);
 	}
 
 	void copyTo(Image dst, int x, int y) {
 		Rect r = new Rect(x, y, x + bounds.right, y + bounds.bottom);
-		dst.getSingleGraphics().getCanvas().drawBitmap(bitmap, bounds, r, null);
+		dst.getSingleGraphics().getCanvas().drawBitmap(bitmap, getPixelBounds(), r, null);
 	}
 
 	public Graphics getSingleGraphics() {
@@ -148,14 +250,16 @@ public class Image {
 	}
 
 	void setSize(int width, int height) {
-		if (width > bitmap.getWidth() || height > bitmap.getHeight()) {
+		int s = pixelScale;
+		if (width * s > bitmap.getWidth() || height * s > bitmap.getHeight()) {
 			Bitmap b = bitmap;
-			bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+			bitmap = Bitmap.createBitmap(width * s, height * s, Bitmap.Config.ARGB_8888);
 			bounds.right = width;
 			bounds.bottom = height;
 			if (graphics != null) {
 				graphics.reset(0, 0, width, height);
-				graphics.getCanvas().drawBitmap(b, 0, 0, null);
+				graphics.getCanvas().drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()),
+						new Rect(0, 0, b.getWidth() / s, b.getHeight() / s), null);
 			}
 		} else {
 			bounds.right = width;
