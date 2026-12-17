@@ -783,3 +783,17 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 - Committed the HD-sprites spike as `5f1fa21d` on its own branch `spike/hd-sprites` (from `5531ce2e`). It's not merged into `spike/bridge`, because it changes the core well beyond the agreed ScaleFX hook.
 - The git stash is used up (nothing left in it).
 - Work continues on `spike/bridge`.
+
+### HD sprites merged into spike/bridge
+**Rajkumar:** "sure" (to merging `spike/hd-sprites` into `spike/bridge`).
+- **Decided (Rajkumar):** a second exception to "keep the emulator core untouched". HD sprites change the core's `Image`, `Graphics`, `Canvas` and `CanvasWrapper`. They are inactive unless a game has a `ninekey-hd` file in its settings folder; without it the core draws as before (scale 1).
+- Merged as `24df9445` (no conflicts; `BridgeGameActivity` has both the HD switch and the top strip).
+- **Checked (R9ZY30X6A8H, Diamond Rush):**
+  - HD off: plays normally with the top strip;
+  - HD on: the title screen draws at 3× below the strip, at 19 fps;
+  - phone left with no `ninekey-hd` file and the counter off.
+- **Note:** with HD on, the ScaleFX screen filter (if chosen) also runs on the 3× frame. That's far more GPU work (its last pass would be 2160×2880 on this phone), though Diamond Rush still showed 19 fps. HD is best with the filter set to None.
+- **Still to decide:**
+  - whether HD gets a real setting instead of the file switch;
+  - what to do about the tile seams;
+  - whether `CLAUDE.md` should list the core exceptions (ScaleFX hook, HD sprites).
