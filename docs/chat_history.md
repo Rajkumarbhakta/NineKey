@@ -502,3 +502,17 @@ Small test games were built for this: Orbit Test (uses a 3D class the core doesn
 - Not tried on a real game that fails (no such game at hand).
 - Cleanup on the phone: remove "Orbit Test" from NineKey and the `Download/NineKeyTest` folder (the phone was locked).
 - **Found:** the app icon (launcher, and NineKey in the system file picker) is still J2ME Loader's "JL 2ME" icon. The NineKey icon is in `docs/ninekey-icon/res` but not used by the app. This breaks the "no J2ME in the icon" guardrail.
+
+## 2026-12-17 — Session 2 (cont.): NineKey app icon
+
+**Asked:** "sure", to committing Game couldn't start (done: `24a7b8f7`) and to replacing J2ME Loader's "JL 2ME" icon with the NineKey icon.
+
+### Built
+- Copied the icon set from `docs/ninekey-icon/res` into `ninekey/src/main/res`: adaptive icon (Ink background, Key-coloured keys, lit ninth key in Backlight), monochrome layer for themed icons, `ic_launcher_round`, and the brand colours. The app's resources replace the core's `ic_launcher`, so the core code and its icon files stay untouched. NineKey needs Android 8.0 or later, so every phone uses the new adaptive icon.
+
+### Checked (emulator NineKey_Test_API36)
+- App drawer and home screen show the NineKey icon.
+- System file picker ("Browse files in other apps") shows the NineKey icon next to "NineKey".
+
+**Open point**
+- The core's old raster icons (`mipmap-*/ic_launcher.png`) are still packed in the APK but are never shown on Android 8.0+. Removing them would mean changing the core, so they stay.
