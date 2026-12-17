@@ -1089,4 +1089,11 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
   - **Keypad editor** shows the same filled pad in portrait; keys can be selected, hidden and faded, but not dragged or sized (the panel says why).
   - **Rajkumar (screenshot):** the number pad had big gaps between keys (keys kept their shape). Fixed by widening the keys to their cells.
   - Tested on the emulator with Diamond Rush: D-pad and Number pad fill the space under the game, the editor matches and a drag does nothing; set back to Both afterwards.
+- **Rajkumar (2026-12-18):** "one security, allow user to toggle internet usage for the installed jar or jad, by default it off". Answers: **yes to one small core hook**; the game **fails like no signal, plus a one-time notice**; the switch is in **Game settings and shown on the game details page**.
+- **Built (uncommitted):**
+  - **Core hook** in `javax/microedition/io/Connector.java`: a `Gate` checked before every `open*` call (all media and file-less connection paths go through it). Unset, nothing changes.
+  - **Bridge:** `InternetAccess.kt` (the `ninekey-internet` file in the game's settings folder; no file = off), `GameSettings.internet`, `changeSettings(internet = …)`. `CoreGameSession` sets the gate in the game's process: network schemes throw `ConnectionNotFoundException("Internet is off for this game")`, other schemes (files, resources, Bluetooth) are untouched. The file is read at each connection, so the switch applies at once.
+  - **UI:** "Internet access" switch in Game settings (globe icon, "Off: this game can't go online"), an "Internet" row on the details page, and a one-time in-game notice "This game tried to go online. Internet is off for it." with a **Settings** button that opens the sheet. Reset does not change it. Removing a game removes its file, so a re-imported game starts off.
+  - **Tested on the emulator** with a small test game (`NetTest`, built in the scratchpad; it opens an http connection on a key press): off by default, blocked with the notice, switch on in the sheet, next try connects. Not tested on the phone.
+  - Product Plan updated (feature row; the core now has three agreed hooks).
 

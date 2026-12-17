@@ -26,6 +26,9 @@ interface GameSession {
      */
     val keypadUsable: StateFlow<Boolean>
 
+    /** True once the game has tried to go online while its internet switch is off (so the player can be told once). */
+    val internetBlocked: StateFlow<Boolean>
+
     /** The size in pixels of the screen the game draws on (null until it shows one). */
     val gameScreen: StateFlow<GameScreen?>
 

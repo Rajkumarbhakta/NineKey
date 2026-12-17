@@ -127,6 +127,7 @@ fun GameSettingsSheet(
                 onFilter = viewModel::setFilter,
                 onVibration = viewModel::setVibration,
                 onShowFrameRate = viewModel::setShowFrameRate,
+                onInternet = viewModel::setInternet,
                 onHdGraphics = viewModel::setHdGraphics,
                 onReset = viewModel::reset,
             )
@@ -147,6 +148,7 @@ fun GameSettingsContent(
     onFilter: (Filter) -> Unit,
     onVibration: (Boolean) -> Unit,
     onShowFrameRate: (Boolean) -> Unit,
+    onInternet: (Boolean) -> Unit,
     onHdGraphics: (HdGraphics) -> Unit,
     onReset: () -> Unit,
 ) {
@@ -176,6 +178,7 @@ fun GameSettingsContent(
                     onOpenScaling = { page = Page.Scaling },
                     onVibration = onVibration,
                     onShowFrameRate = onShowFrameRate,
+                    onInternet = onInternet,
                     onOpenHd = { page = Page.Hd },
                     onReset = onReset,
                 )
@@ -255,6 +258,7 @@ private fun MainPage(
     onOpenScaling: () -> Unit,
     onVibration: (Boolean) -> Unit,
     onShowFrameRate: (Boolean) -> Unit,
+    onInternet: (Boolean) -> Unit,
     onOpenHd: () -> Unit,
     onReset: () -> Unit,
 ) {
@@ -288,6 +292,11 @@ private fun MainPage(
             SettingRow(NineKeyIcons.Music, "Music", "Coming soon", onClick = null)
             SwitchRow(NineKeyIcons.Vibration, "Vibration", "Short buzz on key press", settings.vibration, onVibration)
             SwitchRow(NineKeyIcons.Gauge, "Show frame rate", "Frames per second, top left", settings.showFrameRate, onShowFrameRate)
+            SwitchRow(
+                NineKeyIcons.Globe, "Internet access",
+                if (settings.internet) "On: this game can go online" else "Off: this game can’t go online",
+                settings.internet, onInternet,
+            )
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {

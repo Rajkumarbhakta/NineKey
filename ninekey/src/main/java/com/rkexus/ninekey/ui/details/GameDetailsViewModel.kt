@@ -49,6 +49,10 @@ class GameDetailsViewModel @AssistedInject constructor(
     val preset: StateFlow<Preset?> = bridge.settings(key).map { it?.preset }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Whether the game may use the internet (its Game settings switch), for the Internet row. */
+    val internet: StateFlow<Boolean> = bridge.settings(key).map { it?.internet ?: false }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     private val _messages = MutableStateFlow<String?>(null)
     /** One-off messages for the snackbar; call [messageShown] after showing. */
     val messages: StateFlow<String?> = _messages.asStateFlow()

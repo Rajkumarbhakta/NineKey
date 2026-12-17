@@ -45,31 +45,59 @@ public class Connector {
 
 	}
 
+	/**
+	 * NineKey: a check that runs before any connection is opened; it throws to refuse one
+	 * (a game's internet switch). Unset, every connection is allowed as before.
+	 */
+	public interface Gate {
+		void check(String name) throws IOException;
+	}
+
+	private static volatile Gate gate;
+
+	public static void setGate(Gate gate) {
+		Connector.gate = gate;
+	}
+
+	private static void checkGate(String name) throws IOException {
+		Gate g = gate;
+		if (g != null) {
+			g.check(name);
+		}
+	}
+
 	public static Connection open(String name) throws IOException {
+		checkGate(name);
 		return ImplFactory.getCGFImplementation(name).open(name);
 	}
 
 	public static Connection open(String name, int mode) throws IOException {
+		checkGate(name);
 		return ImplFactory.getCGFImplementation(name).open(name, mode);
 	}
 
 	public static Connection open(String name, int mode, boolean timeouts) throws IOException {
+		checkGate(name);
 		return ImplFactory.getCGFImplementation(name).open(name, mode, timeouts);
 	}
 
 	public static DataInputStream openDataInputStream(String name) throws IOException {
+		checkGate(name);
 		return ImplFactory.getCGFImplementation(name).openDataInputStream(name);
 	}
 
 	public static DataOutputStream openDataOutputStream(String name) throws IOException {
+		checkGate(name);
 		return ImplFactory.getCGFImplementation(name).openDataOutputStream(name);
 	}
 
 	public static InputStream openInputStream(String name) throws IOException {
+		checkGate(name);
 		return ImplFactory.getCGFImplementation(name).openInputStream(name);
 	}
 
 	public static OutputStream openOutputStream(String name) throws IOException {
+		checkGate(name);
 		return ImplFactory.getCGFImplementation(name).openOutputStream(name);
 	}
 

@@ -43,6 +43,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -277,6 +278,22 @@ fun GameOverlay(
                 withDismissAction = true,
                 duration = SnackbarDuration.Long,
             )
+        }
+    }
+
+    // The game tried to go online with its internet switch off: say so once.
+    val internetBlocked by session.internetBlocked.collectAsStateWithLifecycle()
+    var internetNoticeShown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(internetBlocked) {
+        if (internetBlocked && !internetNoticeShown) {
+            internetNoticeShown = true
+            val result = snackbar.showSnackbar(
+                "This game tried to go online. Internet is off for it.",
+                actionLabel = "Settings",
+                withDismissAction = true,
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) showSettings = true
         }
     }
 

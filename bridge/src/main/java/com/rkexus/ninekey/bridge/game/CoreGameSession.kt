@@ -1,5 +1,9 @@
 package com.rkexus.ninekey.bridge.game
 
+import javax.microedition.io.ConnectionNotFoundException
+import javax.microedition.io.Connector
+import com.rkexus.ninekey.bridge.readInternet
+import com.rkexus.ninekey.bridge.isNetworkConnection
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.media.MediaScannerConnection
@@ -79,7 +83,18 @@ internal class CoreGameSession(
     /** The game's "short buzz on key press" setting. */
     @Volatile private var vibrateOnKey = false
 
+    private val _internetBlocked = MutableStateFlow(false)
+    override val internetBlocked: StateFlow<Boolean> = _internetBlocked.asStateFlow()
+
     init {
+        // Internet is off unless the player turned it on; checked at every connection so a change applies at once.
+        val gameConfigDir = if (key.isEmpty()) null else File(Config.getConfigsDir(), key)
+        Connector.setGate { name ->
+            if (isNetworkConnection(name) && (gameConfigDir == null || !readInternet(gameConfigDir))) {
+                _internetBlocked.value = true
+                throw ConnectionNotFoundException("Internet is off for this game")
+            }
+        }
         loadProfile()?.let {
             appliedPicture = Picture(it)
             vibrateOnKey = it.vkFeedback

@@ -86,6 +86,7 @@ fun GameDetailsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val preset by viewModel.preset.collectAsStateWithLifecycle()
+    val internet by viewModel.internet.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val message by viewModel.messages.collectAsStateWithLifecycle()
     val snackbar = LocalSnackbarHostState.current
@@ -102,6 +103,7 @@ fun GameDetailsScreen(
                 game = s.game,
                 details = s.details,
                 preset = preset,
+                internet = internet,
                 onBack = onBack,
                 onPlay = { from -> launcher.play(s.game, from) },
                 onOpenSettings = { showSettings = true },
@@ -124,6 +126,7 @@ fun GameDetailsContent(
     game: Game,
     details: GameDetails?,
     preset: Preset?,
+    internet: Boolean = false,
     onBack: () -> Unit,
     onPlay: (from: LaunchSource?) -> Unit,
     onOpenSettings: () -> Unit,
@@ -149,7 +152,7 @@ fun GameDetailsContent(
         },
         snackbarHost = { NineKeySnackbarHost() },
     ) { innerPadding ->
-        DetailsBody(game, details, preset, innerPadding, onPlay, onOpenSettings, onEditKeypad)
+        DetailsBody(game, details, preset, internet, innerPadding, onPlay, onOpenSettings, onEditKeypad)
     }
     if (confirmRemove) {
         RemoveDialog(
@@ -165,6 +168,7 @@ private fun DetailsBody(
     game: Game,
     details: GameDetails?,
     preset: Preset?,
+    internet: Boolean,
     contentPadding: PaddingValues,
     onPlay: (from: LaunchSource?) -> Unit,
     onOpenSettings: () -> Unit,
@@ -201,7 +205,7 @@ private fun DetailsBody(
         )
         PlayRow({ onPlay(cover.source()) }, onOpenSettings, Modifier.padding(top = 24.dp))
         StatsRow(game, preset, onOpenSettings, Modifier.padding(top = 16.dp))
-        InfoCard(details, onEditKeypad, Modifier.padding(top = 16.dp, bottom = 24.dp))
+        InfoCard(details, internet, onOpenSettings, onEditKeypad, Modifier.padding(top = 16.dp, bottom = 24.dp))
     }
 }
 
@@ -334,7 +338,7 @@ private fun StatText(value: String, label: String) {
 }
 
 @Composable
-private fun InfoCard(details: GameDetails?, onEditKeypad: () -> Unit, modifier: Modifier = Modifier) {
+private fun InfoCard(details: GameDetails?, internet: Boolean, onOpenSettings: () -> Unit, onEditKeypad: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val file = details?.let {
         buildList {
@@ -349,6 +353,11 @@ private fun InfoCard(details: GameDetails?, onEditKeypad: () -> Unit, modifier: 
     ) {
         Column(Modifier.padding(vertical = 8.dp)) {
             InfoRow(NineKeyIcons.Keypad, "Controls", "Edit the on-screen keypad", onClick = onEditKeypad)
+            InfoRow(
+                NineKeyIcons.Globe, "Internet",
+                if (internet) "On: this game can go online" else "Off: this game can’t go online",
+                onClick = onOpenSettings,
+            )
             InfoRow(NineKeyIcons.Info, "File", file)
             InfoRow(NineKeyIcons.Alert, "Compatibility", "Coming soon", enabled = false)
         }

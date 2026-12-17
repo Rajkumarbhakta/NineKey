@@ -62,6 +62,10 @@ class GameSettingsViewModel @AssistedInject constructor(
         viewModelScope.launch { bridge.changeSettings(key, hdGraphics = hd) }
     }
 
+    fun setInternet(on: Boolean) {
+        viewModelScope.launch { bridge.changeSettings(key, internet = on) }
+    }
+
     /** Back to App settings' default preset. Vibration is not part of a preset and stays as it is. */
     fun reset() {
         viewModelScope.launch { bridge.resetSettings(key) }

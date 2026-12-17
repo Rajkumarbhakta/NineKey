@@ -128,6 +128,7 @@ interface NineKeyBridge {
         vibration: Boolean? = null,
         showFrameRate: Boolean? = null,
         hdGraphics: HdGraphics? = null,
+        internet: Boolean? = null,
     )
 
     /**

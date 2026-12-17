@@ -428,6 +428,7 @@ internal class CoreBridge @Inject constructor(
         vibration: Boolean?,
         showFrameRate: Boolean?,
         hdGraphics: HdGraphics?,
+        internet: Boolean?,
     ) {
         withContext(Dispatchers.IO) {
             val profile = loadOrCreateProfile(key) ?: return@withContext
@@ -442,6 +443,7 @@ internal class CoreBridge @Inject constructor(
             showFrameRate?.let { profile.showFps = it }
             ProfilesManager.saveConfig(profile)
             hdGraphics?.let { writeHdGraphics(configDir(key), it) }
+            internet?.let { writeInternet(configDir(key), it) }
         }
         metaDao.insertIfMissing(GameMeta(gameKey = key))
         if (scaling != null || filter != null) metaDao.setLookTuned(key, true)
@@ -480,6 +482,7 @@ internal class CoreBridge @Inject constructor(
             vibration = if (meta?.vibrationTuned == true) profile.vkFeedback else app.haptics,
             showFrameRate = profile.showFps,
             hdGraphics = readHdGraphics(configDir(key)),
+            internet = readInternet(configDir(key)),
             wholeScale = fit.wholeScale,
             fitScale = fit.fitScale,
             autoPicks = fit.autoPicks,
