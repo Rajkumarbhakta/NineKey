@@ -1,6 +1,7 @@
 package com.rkexus.ninekey.bridge.game
 
 import android.content.res.AssetManager
+import android.graphics.Bitmap
 import android.opengl.GLES20.GL_CLAMP_TO_EDGE
 import android.opengl.GLES20.GL_COLOR_ATTACHMENT0
 import android.opengl.GLES20.GL_COMPILE_STATUS
@@ -14,6 +15,7 @@ import android.opengl.GLES20.GL_LINEAR
 import android.opengl.GLES20.GL_LINK_STATUS
 import android.opengl.GLES20.GL_MAX_TEXTURE_SIZE
 import android.opengl.GLES20.GL_NEAREST
+import android.opengl.GLES20.GL_NO_ERROR
 import android.opengl.GLES20.GL_RGBA
 import android.opengl.GLES20.GL_TEXTURE0
 import android.opengl.GLES20.GL_TEXTURE1
@@ -46,6 +48,7 @@ import android.opengl.GLES20.glFramebufferTexture2D
 import android.opengl.GLES20.glGenFramebuffers
 import android.opengl.GLES20.glGenTextures
 import android.opengl.GLES20.glGetAttribLocation
+import android.opengl.GLES20.glGetError
 import android.opengl.GLES20.glGetIntegerv
 import android.opengl.GLES20.glGetProgramInfoLog
 import android.opengl.GLES20.glGetProgramiv
@@ -54,6 +57,7 @@ import android.opengl.GLES20.glGetShaderiv
 import android.opengl.GLES20.glGetString
 import android.opengl.GLES20.glGetUniformLocation
 import android.opengl.GLES20.glLinkProgram
+import android.opengl.GLES20.glReadPixels
 import android.opengl.GLES20.glShaderSource
 import android.opengl.GLES20.glTexImage2D
 import android.opengl.GLES20.glTexParameteri
@@ -71,6 +75,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import javax.microedition.lcdui.Canvas
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import ru.playsoftware.j2meloader.config.ShaderInfo
 
 /**
@@ -116,6 +122,35 @@ internal class ScaleFxRenderer(private val assets: AssetManager) : Canvas.FrameR
         screenHeight = height
     }
 
+    /** The game's size on screen in pixels, from the core's quad, for [capture]. */
+    private var shownWidth = 0
+    private var shownHeight = 0
+
+    /**
+     * The picture ScaleFX drew last, at the game's size on screen. GL thread only (queue it on
+     * the game's GLSurfaceView). Null when ScaleFX isn't drawing this game.
+     *
+     * Read from ScaleFX's own last pass, which keeps the picture: the core's screenshot reads
+     * the screen after the frame was shown, and comes back black once ScaleFX draws.
+     */
+    fun capture(): Bitmap? {
+        if (!active || targetWidth == 0) return null
+        val w = targetWidth * SCALE
+        val h = targetHeight * SCALE
+        val pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+        glBindFramebuffer(GL_FRAMEBUFFER, frameBuffers[PASSES - 1])
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels)
+        glBindFramebuffer(GL_FRAMEBUFFER, 0)
+        if (glGetError() != GL_NO_ERROR) return null
+        // Row 0 of the pass is the frame's top row (see QUAD), as a bitmap wants it.
+        val picture = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        picture.copyPixelsFromBuffer(pixels.rewind())
+        val outW = shownWidth.takeIf { it > 0 } ?: w
+        val outH = shownHeight.takeIf { it > 0 } ?: h
+        if (outW == w && outH == h) return picture
+        return Bitmap.createScaledBitmap(picture, outW, outH, true).also { picture.recycle() }
+    }
+
     override fun drawFrame(texture: Int, width: Int, height: Int, vbo: FloatBuffer): Boolean {
         if (!active) return false
         if (width * SCALE > maxTextureSize || height * SCALE > maxTextureSize) return false
@@ -141,6 +176,9 @@ internal class ScaleFxRenderer(private val assets: AssetManager) : Canvas.FrameR
         runPass(4, input = targets[3], inputSize = w to h, outputSize = w * SCALE to h * SCALE, extra = "PassPrev5" to texture)
 
         // Into the game's place on screen, as the core would draw the frame.
+        // (x, y) of the top-left and bottom-right corners in the core's quad, -1…1.
+        shownWidth = (abs(vbo.get(8) - vbo.get(0)) / 2f * screenWidth).roundToInt()
+        shownHeight = (abs(vbo.get(1) - vbo.get(5)) / 2f * screenHeight).roundToInt()
         glBindFramebuffer(GL_FRAMEBUFFER, 0)
         glViewport(0, 0, screenWidth, screenHeight)
         val blit = programs[PASSES]

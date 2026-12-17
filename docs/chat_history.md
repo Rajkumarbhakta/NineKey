@@ -816,3 +816,14 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
   - switching off from Game settings inside the game removes it; the running game stays HD until it restarts;
   - the next start is without HD (only the ScaleFX filter runs).
 - Phone left with HD off and the counter off.
+
+### Keypad editor preview / screenshots black with ScaleFX (fixed, committed)
+**Rajkumar:** "fix the keypad editor preview" (it showed a dark area instead of the game).
+- **Cause:** the preview and the Screenshot buttons both use the core's capture. It reads the screen's GL buffer after the frame has been shown, and with the ScaleFX filter that comes back plain black. The saved screenshot from 20:37 was black too. With xBR the same capture works.
+- **Fix (bridge only):**
+  - `ScaleFxRenderer.capture()` reads ScaleFX's own last pass (the 3× picture, which stays in its buffer), scaled to the game's size on screen;
+  - `CoreGameSession` runs it on the game's GL thread for the screenshot and the editor preview, and falls back to the core's capture when ScaleFX isn't drawing the game (other filters, software graphics).
+- **Checked (R9ZY30X6A8H, Diamond Rush with ScaleFX, HD graphics on):**
+  - the screenshot button saved the title screen as shown (720×960, right way up);
+  - the keypad editor shows the game's picture (faded) below the top strip.
+- While I tested, Diamond Rush had been changed to xBR with HD graphics on (not by me, so I assume you changed it). I switched it to ScaleFX for the test, then back to xBR; HD stays on.

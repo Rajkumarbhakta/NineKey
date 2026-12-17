@@ -49,6 +49,9 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
 
     internal var hooks: Hooks? = null
 
+    /** Draws ScaleFX for a game that uses it; any other game is drawn by the core as before. */
+    internal val scaleFx: ScaleFxRenderer by lazy { ScaleFxRenderer(applicationContext.assets) }
+
     /** The game has shown its first screen: a failure from now on means it stopped while playing. */
     @Volatile private var started = false
     private val failed = AtomicBoolean(false)
@@ -64,8 +67,7 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
             }.getOrDefault(false)
             if (!sent) previous?.uncaughtException(thread, error)
         }
-        // Draws ScaleFX for a game that uses it; any other game is drawn by the core as before.
-        Canvas.setFrameRenderer(ScaleFxRenderer(applicationContext.assets))
+        Canvas.setFrameRenderer(scaleFx)
         applyHdSprites()
         super.onCreate(savedInstanceState)
         applyBarColours()

@@ -3,6 +3,7 @@ package com.rkexus.ninekey.bridge.game
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.media.MediaScannerConnection
+import android.opengl.GLSurfaceView
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -24,6 +25,7 @@ import javax.microedition.lcdui.Display
 import javax.microedition.lcdui.event.CanvasEvent
 import javax.microedition.lcdui.Displayable
 import javax.microedition.util.ContextHolder
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +35,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import ru.playsoftware.j2meloader.config.Config
 import ru.playsoftware.j2meloader.config.ProfileModel
 import ru.playsoftware.j2meloader.config.ProfilesManager
@@ -187,10 +190,24 @@ internal class CoreGameSession(
 
     // --- Screenshot ----------------------------------------------------------------------
 
-    override suspend fun takeScreenshot(): Boolean = withContext(Dispatchers.IO) {
-        val canvas = activity.current as? Canvas ?: return@withContext false
-        val bitmap = runCatching { canvas.screenShot.blockingGet() }.getOrNull() ?: return@withContext false
-        runCatching { saveToPictures(bitmap) }.getOrDefault(false)
+    override suspend fun takeScreenshot(): Boolean {
+        val bitmap = capture() ?: return false
+        return withContext(Dispatchers.IO) { runCatching { saveToPictures(bitmap) }.getOrDefault(false) }
+    }
+
+    /** The game's screen as shown (filter included), or null if the game isn't showing a canvas. */
+    private suspend fun capture(): Bitmap? {
+        val canvas = activity.current as? Canvas ?: return null
+        captureScaleFx()?.let { return it }
+        return withContext(Dispatchers.IO) { runCatching { canvas.screenShot.blockingGet() }.getOrNull() }
+    }
+
+    /** ScaleFX's last picture, read on the game's GL thread; null when ScaleFX isn't drawing the game. */
+    private suspend fun captureScaleFx(): Bitmap? {
+        val view = withContext(Dispatchers.Main) { gameSurface() as? GLSurfaceView } ?: return null
+        val result = CompletableDeferred<Bitmap?>()
+        view.queueEvent { result.complete(runCatching { activity.scaleFx.capture() }.getOrNull()) }
+        return withTimeoutOrNull(CAPTURE_TIMEOUT_MS) { result.await() }
     }
 
     private fun saveToPictures(bitmap: Bitmap): Boolean {
@@ -268,10 +285,7 @@ internal class CoreGameSession(
         release()
     }
 
-    override suspend fun snapshot(): Bitmap? = withContext(Dispatchers.IO) {
-        val canvas = activity.current as? Canvas ?: return@withContext null
-        runCatching { canvas.screenShot.blockingGet() }.getOrNull()
-    }
+    override suspend fun snapshot(): Bitmap? = capture()
 
     // --- Exit ----------------------------------------------------------------------------
 
@@ -368,6 +382,7 @@ internal class CoreGameSession(
         const val PICTURES_FOLDER = "NineKey"
         private const val CHECKPOINT_MS = 30_000L
         private const val SURFACE_RESTART_MS = 100L
+        private const val CAPTURE_TIMEOUT_MS = 3_000L
 
         /** The core keypad's key feedback and repeat timing. */
         private const val KEY_FEEDBACK_MS = 50
