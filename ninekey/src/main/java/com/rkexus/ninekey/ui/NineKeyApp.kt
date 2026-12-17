@@ -25,6 +25,7 @@ import com.rkexus.ninekey.bridge.ImportRun
 import com.rkexus.ninekey.navigation.GameProblemRoute
 import com.rkexus.ninekey.navigation.ImportRoute
 import com.rkexus.ninekey.navigation.LicenceTextRoute
+import com.rkexus.ninekey.navigation.AiModelsRoute
 import com.rkexus.ninekey.navigation.LicencesRoute
 import com.rkexus.ninekey.ui.importing.ImportScreen
 import com.rkexus.ninekey.ui.importing.ImportViewModel
@@ -67,6 +68,7 @@ import com.rkexus.ninekey.ui.library.LibraryRouteScreen
 import com.rkexus.ninekey.ui.problem.GameProblemScreen
 import com.rkexus.ninekey.ui.search.SearchScreen
 import com.rkexus.ninekey.ui.settings.LicenceTextScreen
+import com.rkexus.ninekey.ui.settings.AiModelsScreen
 import com.rkexus.ninekey.ui.settings.LicencesScreen
 import com.rkexus.ninekey.ui.settings.SettingsScreen
 
@@ -182,7 +184,13 @@ fun NineKeyApp(
                         entry<KeypadEditorRoute> {
                             KeypadEditor(gameKey = it.key, iconPath = it.iconPath, preview = null, onClose = navigator::goBack)
                         }
-                        entry<SettingsRoute> { SettingsScreen(onOpenLicences = { navigator.navigate(LicencesRoute) }) }
+                        entry<SettingsRoute> {
+                            SettingsScreen(
+                                onOpenLicences = { navigator.navigate(LicencesRoute) },
+                                onOpenAiModels = { navigator.navigate(AiModelsRoute) },
+                            )
+                        }
+                        entry<AiModelsRoute> { AiModelsScreen(onBack = navigator::goBack) }
                         entry<LicencesRoute> {
                             LicencesScreen(
                                 onBack = navigator::goBack,

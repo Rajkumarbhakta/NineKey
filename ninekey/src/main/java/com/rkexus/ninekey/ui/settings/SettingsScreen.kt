@@ -19,12 +19,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import android.net.ConnectivityManager
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularWavyProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -44,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,7 +54,6 @@ import com.rkexus.ninekey.bridge.Preset
 import com.rkexus.ninekey.ui.components.NineKeyLargeTopAppBar
 import com.rkexus.ninekey.ui.components.NineKeySnackbarHost
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
-import com.rkexus.ninekey.ui.label
 import com.rkexus.ninekey.ui.theme.supportsDynamicColor
 import java.time.LocalDate
 
@@ -69,16 +62,13 @@ import java.time.LocalDate
  * feedback apply to every game whose own settings haven't been changed by hand.
  */
 @Composable
-fun SettingsScreen(onOpenLicences: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(onOpenLicences: () -> Unit, onOpenAiModels: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var dialog by rememberSaveable { mutableStateOf<SettingsDialog?>(null) }
     val backup by viewModel.backup.collectAsStateWithLifecycle()
     val aiModels by viewModel.aiModels.collectAsStateWithLifecycle()
-    // "download:<id>" or "delete:<id>": the model question being asked.
-    var modelAsk by rememberSaveable { mutableStateOf<String?>(null) }
     val shareUsage by viewModel.shareUsage.collectAsStateWithLifecycle()
-    val connectivity = LocalContext.current.getSystemService(ConnectivityManager::class.java)
     val exportTarget = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ZIP_MIME)) { uri ->
         uri?.let(viewModel::exportBackup)
     }
@@ -102,16 +92,7 @@ fun SettingsScreen(onOpenLicences: () -> Unit, viewModel: SettingsViewModel = hi
             onExportBackup = { exportTarget.launch("NineKey-backup-${LocalDate.now()}.zip") },
             onImportBackup = { importSource.launch(BACKUP_MIME_TYPES) },
             aiModels = aiModels,
-            onDownloadAiModel = { id ->
-                // A big download: ask first on mobile data.
-                if (connectivity?.isActiveNetworkMetered == true) {
-                    modelAsk = "download:$id"
-                } else {
-                    viewModel.downloadAiModel(id)
-                }
-            },
-            onCancelAiModel = viewModel::cancelAiModel,
-            onDeleteAiModel = { id -> modelAsk = "delete:$id" },
+            onOpenAiModels = onOpenAiModels,
             shareUsage = shareUsage,
             onShareUsage = viewModel::setShareUsage,
         )
@@ -170,31 +151,7 @@ fun SettingsScreen(onOpenLicences: () -> Unit, viewModel: SettingsViewModel = hi
         SettingsDialog.About -> AboutDialog(onDismiss = { dialog = null })
         null -> Unit
     }
-
-    modelAsk?.split(":", limit = 2)?.takeIf { it.size == 2 }?.let { (action, id) ->
-        val item = aiModels.firstOrNull { it.model.id == id }
-        if (item == null) {
-            modelAsk = null
-        } else if (action == "download") {
-            ConfirmDialog(
-                title = "Download on mobile data?",
-                text = "${item.model.name} is a ${item.model.bytes / BYTES_PER_MB} MB download. You’re not on Wi-Fi, so it may use your data allowance.",
-                confirm = "Download",
-                onConfirm = { viewModel.downloadAiModel(id) },
-                onDismiss = { modelAsk = null },
-            )
-        } else {
-            ConfirmDialog(
-                title = "Delete ${item.model.name}?",
-                text = "Games set to it use AI HD until you download it again. The art it made is deleted too.",
-                confirm = "Delete",
-                onConfirm = { viewModel.deleteAiModel(id) },
-                onDismiss = { modelAsk = null },
-            )
-        }
-    }
 }
-
 
 private enum class SettingsDialog { Theme, DefaultPreset, KeypadTextSize, About }
 
@@ -210,9 +167,7 @@ private fun SettingsContent(
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     aiModels: List<AiModelItem>,
-    onDownloadAiModel: (String) -> Unit,
-    onCancelAiModel: (String) -> Unit,
-    onDeleteAiModel: (String) -> Unit,
+    onOpenAiModels: () -> Unit,
     shareUsage: Boolean,
     onShareUsage: (Boolean) -> Unit,
 ) {
@@ -263,14 +218,12 @@ private fun SettingsContent(
             SettingRow(NineKeyIcons.Folder, "Games folder", "Coming soon", enabled = false)
             SettingRow(NineKeyIcons.Upload, "Export backup", "Games, saves and settings in one file", onClick = onExportBackup)
             SettingRow(NineKeyIcons.Download, "Import backup", "From NineKey or J2ME Loader", onClick = onImportBackup)
-            aiModels.forEach { item ->
-                AiModelRow(
-                    item,
-                    onDownload = { onDownloadAiModel(item.model.id) },
-                    onCancel = { onCancelAiModel(item.model.id) },
-                    onDelete = { onDeleteAiModel(item.model.id) },
-                )
-            }
+            SettingRow(
+                NineKeyIcons.Sparkle,
+                "AI models",
+                aiModelsSummary(aiModels),
+                onClick = onOpenAiModels,
+            )
         }
         Group("About") {
             SettingRow(
@@ -289,6 +242,12 @@ private fun SettingsContent(
             )
         }
     }
+}
+
+/** "2 of 4 on this phone", or what the screen is for when none are downloaded. */
+private fun aiModelsSummary(models: List<AiModelItem>): String {
+    val onPhone = models.count { it.state is AiModelState.Ready }
+    return if (onPhone == 0) "Download sharper AI art for HD graphics" else "$onPhone of ${models.size} on this phone"
 }
 
 private fun keypadTextSizeName(size: KeypadTextSize) = when (size) {
@@ -399,53 +358,6 @@ private fun RowFrame(
         trailing()
     }
 }
-
-/**
- * One downloadable AI model: download it, see its progress (it carries on in the background),
- * or delete it. Games pick it in their HD graphics once it is here.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun AiModelRow(item: AiModelItem, onDownload: () -> Unit, onCancel: () -> Unit, onDelete: () -> Unit) {
-    val model = item.model
-    val state = item.state
-    val facts = "${model.bytes / BYTES_PER_MB} MB · ${model.speed.label()}"
-    val subtitle = when (state) {
-        AiModelState.Missing -> "${model.description}\n$facts"
-        AiModelState.Failed -> "The download didn’t finish. Check your connection and try again\n$facts"
-        is AiModelState.Downloading -> "Downloading… ${state.percent} %\n$facts"
-        AiModelState.Ready -> "On this phone · pick it in a game’s HD graphics\n$facts" +
-            (if (model.credit.isNotBlank()) "\n${model.credit}" else "")
-    }
-    RowFrame(icon = NineKeyIcons.Sparkle, title = model.name, subtitle = subtitle, enabled = true, modifier = Modifier) {
-        when (state) {
-            AiModelState.Missing -> FilledTonalButton(onClick = onDownload) { Text("Download") }
-            AiModelState.Failed -> FilledTonalButton(onClick = onDownload) { Text("Try again") }
-            is AiModelState.Downloading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularWavyProgressIndicator(progress = { state.percent / 100f }, modifier = Modifier.size(24.dp))
-                IconButton(onClick = onCancel) { Icon(NineKeyIcons.Close, contentDescription = "Stop the download of ${model.name}") }
-            }
-            AiModelState.Ready -> TextButton(onClick = onDelete) { Text("Delete") }
-        }
-    }
-}
-
-/** A yes/no question; confirming does it and closes the dialog. */
-@Composable
-private fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text(title) },
-        text = { Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirm) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-private const val BYTES_PER_MB = 1_000_000L
 
 /** A short list of choices; picking one saves it and closes the dialog. */
 @Composable

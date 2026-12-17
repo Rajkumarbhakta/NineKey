@@ -1064,4 +1064,21 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 - **For Rajkumar to upload in the Firebase console** (Blaze plan, default bucket, then a folder `models`):
   - `~/Downloads/ai_hd_quality_v1.tflite`
   - `~/Downloads/catalog.json` (one model: pixelperfect-v4)
+- **Rajkumar (2026-12-18):** Firebase Storage enabled; asked for the **8-bit and 16-bit models** too, then he uploads everything.
+  - Deployed `storage.rules` to ninekey-rkexus. Checked from outside: paths outside `models/` are denied, and `models/*` returned "Not Found", so the files weren't uploaded yet.
+  - Made PixelPerfect V4 in **16-bit** (34.2 MB, output almost identical: mean difference 0.00007) and used the existing **8-bit** (17.7 MB, mean difference 0.0035).
+  - Timed on the phone (Diamond Rush, first 100 pictures, 210 tiles): 32-bit 52.6 s, **16-bit 53.1 s**, 8-bit 66.8 s. So 16-bit is the one to recommend: half the download, same speed.
+  - Catalog (`~/Downloads/catalog.json`, four models, checksums verified): AI HD Quality (32-bit, 67 MB), AI HD Quality (16-bit, 34 MB), AI HD Quality (8-bit, 18 MB), AI HD Painted (Real-ESRGAN anime 6B, 18 MB). Plan updated to match. Phone cleaned.
+- **Upload checked (Rajkumar uploaded all five files):**
+  - Every file is readable from `models/` and downloads whole; all four models match their catalog size and SHA-256.
+  - **Emulator:** with no cached catalog, Settings > Storage listed the four models from the bucket. Downloading the 16-bit one showed progress, then "On this phone / Delete"; the file has the exact size.
+  - **Phone:** downloaded AI HD Painted through Settings > Storage, picked it in Diamond Rush's HD graphics (only downloaded models are selectable; the setting file holds `ai:realesrgan-anime-6b`), and started the game. The model was ready on the GPU in 2.7 s, and **100 pictures took 17.6 s** (200 in 33.7 s), about three times faster than PixelPerfect V4.
+  - Sizes now round to whole megabytes (the 8-bit model shows 18 MB, not 17).
+  - Both devices cleaned (no models, no art, no HD setting).
+- **Rajkumar (2026-12-18):** "create another screen for models". Answers: reached from a **row in Settings > Storage**, with **cards and a preview**.
+- **Built (uncommitted):**
+  - New **AI models** screen (`AiModelsScreen`, own `AiModelsViewModel`, `AiModelsRoute`; the bottom bar is hidden there like on Licences). Intro text, a "Built in" card for AI HD, then a card per catalog model: **Original / model sample pictures**, name, description, size and speed chips, credit, and Download / wavy progress with Stop / Try again / Delete (mobile-data and delete questions kept), plus a "Downloaded models use N MB" line.
+  - **Settings > Storage** now has one row, "AI models" ("1 of 4 on this phone", or "Download sharper AI art for HD graphics" when none); the model rows and their dialogs moved off that page.
+  - **Sample pictures** are a small gem sprite I drew (no game art), upscaled by each model on the Mac (`assets/ai-previews/`, matched by model id; the 16-bit and 8-bit use the 32-bit's picture because they look the same). A new catalog model with no picture of its own simply shows no sample.
+  - Tested on the emulator: screen, download progress, Delete state, and the Settings row text. Product Plan updated (feature row and screens table).
 

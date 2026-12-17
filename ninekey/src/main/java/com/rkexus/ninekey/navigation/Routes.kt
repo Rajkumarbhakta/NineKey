@@ -25,6 +25,9 @@ data class GameProblemRoute(
 // Inside the Settings tab
 @Serializable data object LicencesRoute : NavKey
 
+/** Download and delete the optional AI HD models. */
+@Serializable data object AiModelsRoute : NavKey
+
 /** One licence's full text; [asset] is its path in the app's assets. */
 @Serializable data class LicenceTextRoute(val title: String, val asset: String) : NavKey
 

@@ -40,18 +40,8 @@ class SettingsViewModel @Inject constructor(
 
     fun clearBackup() = bridge.clearBackup()
 
-    /** The downloadable AI models (Storage); a download carries on if the user leaves. */
+    /** The downloadable AI models, for the "n of m on this phone" line. */
     val aiModels: StateFlow<List<AiModelItem>> = bridge.aiModels
-
-    init {
-        bridge.refreshAiModels()
-    }
-
-    fun downloadAiModel(id: String) = bridge.downloadAiModel(id)
-
-    fun cancelAiModel(id: String) = bridge.cancelAiModel(id)
-
-    fun deleteAiModel(id: String) = bridge.deleteAiModel(id)
 
     /** Crash reports and usage statistics (About). */
     val shareUsage: StateFlow<Boolean> = telemetry.enabled
