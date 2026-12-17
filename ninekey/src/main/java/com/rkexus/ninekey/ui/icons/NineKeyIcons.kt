@@ -81,6 +81,11 @@ object NineKeyIcons {
         filled = setOf(2, 3),
     )
     val Cloud = icon("Cloud", "M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.5A3.5 3.5 0 1 1 17 18z")
+    val ListView = icon(
+        "ListView",
+        roundRect(3f, 4.5f, 3f, 3f, 1f), roundRect(3f, 10.5f, 3f, 3f, 1f), roundRect(3f, 16.5f, 3f, 3f, 1f),
+        "M10 6h11M10 12h11M10 18h11",
+    )
     val Code = icon("Code", "M8 8l-4 4 4 4M16 8l4 4-4 4")
     val AlertCircle = icon("AlertCircle", circle(12f, 12f, 9f), "M12 7v6M12 16.5v.5")
 }

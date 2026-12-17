@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -38,11 +39,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.bridge.Game
+import com.rkexus.ninekey.bridge.LibraryView
 import com.rkexus.ninekey.ui.components.GameArt
+import com.rkexus.ninekey.ui.components.GameListItem
+import com.rkexus.ninekey.ui.components.LibraryViewButton
 import com.rkexus.ninekey.ui.components.GameTile
 import com.rkexus.ninekey.ui.components.LocalAppActions
 import com.rkexus.ninekey.ui.components.relativeTime
@@ -61,17 +66,19 @@ fun LibraryRouteScreen(
     LibraryScreen(
         state = state,
         onSortChange = viewModel::setSort,
+        onViewChange = viewModel::setView,
         onOpenSearch = onOpenSearch,
         onPlay = viewModel::play,
         onOpenGame = onOpenGame,
     )
 }
 
-/** Library tab: large top app bar (title + sort), Import FAB, and the grid or the empty state. */
+/** Library tab: large top app bar (title, grid/list, sort), Import FAB, and the games or the empty state. */
 @Composable
 fun LibraryScreen(
     state: LibraryUiState,
     onSortChange: (SortOrder) -> Unit,
+    onViewChange: (LibraryView) -> Unit,
     onOpenSearch: () -> Unit,
     onPlay: (Game) -> Unit,
     onOpenGame: (Game) -> Unit,
@@ -85,7 +92,12 @@ fun LibraryScreen(
             NineKeyLargeTopAppBar(
                 title = "Library",
                 scrollBehavior = scrollBehavior,
-                actions = { if (state is LibraryUiState.Content) SortButton(state.sort, onSortChange) },
+                actions = {
+                    if (state is LibraryUiState.Content) {
+                        LibraryViewButton(state.view, onViewChange)
+                        SortButton(state.sort, onSortChange)
+                    }
+                },
             )
         },
         floatingActionButton = {
@@ -126,8 +138,11 @@ private fun LibraryContent(
     onOpenGame: (Game) -> Unit,
 ) {
     val layoutDirection = LocalLayoutDirection.current
+    val list = state.view == LibraryView.List
+    // In the list the rows touch (one card), so the headers above it carry the 16dp gaps.
+    val headerGap = if (list) 16.dp else 0.dp
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 150.dp),
+        columns = if (list) GridCells.Fixed(1) else GridCells.Adaptive(minSize = 150.dp),
         // Scaffold padding (app bar, system bars) + 16dp margins + room to scroll past the FAB.
         contentPadding = PaddingValues(
             start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
@@ -136,14 +151,14 @@ private fun LibraryContent(
             bottom = contentPadding.calculateBottomPadding() + 88.dp,
         ),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = if (list) Arrangement.Top else Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize().consumeWindowInsets(contentPadding),
     ) {
-        fullWidth { SearchPill(count = state.games.size, onClick = onOpenSearch) }
+        fullWidth(headerGap) { SearchPill(count = state.games.size, onClick = onOpenSearch) }
         state.continuePlaying?.let { game ->
-            fullWidth { ContinuePlayingCard(game, onOpen = { onOpenGame(game) }, onPlay = { onPlay(game) }) }
+            fullWidth(headerGap) { ContinuePlayingCard(game, onOpen = { onOpenGame(game) }, onPlay = { onPlay(game) }) }
         }
-        fullWidth {
+        fullWidth(headerGap) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -156,14 +171,22 @@ private fun LibraryContent(
                 )
             }
         }
-        items(state.games, key = { it.key }) { game ->
-            GameTile(game = game, onClick = { onOpenGame(game) })
+        if (list) {
+            itemsIndexed(state.games, key = { _, game -> game.key }) { index, game ->
+                GameListItem(game, index, state.games.size, onClick = { onOpenGame(game) })
+            }
+        } else {
+            items(state.games, key = { it.key }) { game ->
+                GameTile(game = game, onClick = { onOpenGame(game) })
+            }
         }
     }
 }
 
-private fun androidx.compose.foundation.lazy.grid.LazyGridScope.fullWidth(content: @Composable () -> Unit) =
-    item(span = { GridItemSpan(maxLineSpan) }) { content() }
+private fun androidx.compose.foundation.lazy.grid.LazyGridScope.fullWidth(
+    bottomGap: Dp = 0.dp,
+    content: @Composable () -> Unit,
+) = item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(bottom = bottomGap)) { content() } }
 
 @Composable
 private fun SortButton(current: SortOrder, onChange: (SortOrder) -> Unit) {

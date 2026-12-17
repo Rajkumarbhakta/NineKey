@@ -169,6 +169,6 @@ private fun FindGamesDialog(onDismiss: () -> Unit) {
 @Composable
 private fun EmptyLibraryPreview() {
     com.rkexus.ninekey.ui.theme.NineKeyTheme {
-        LibraryScreen(LibraryUiState.Empty, onSortChange = {}, onOpenSearch = {}, onPlay = {}, onOpenGame = {})
+        LibraryScreen(LibraryUiState.Empty, onSortChange = {}, onViewChange = {}, onOpenSearch = {}, onPlay = {}, onOpenGame = {})
     }
 }

@@ -8,7 +8,7 @@ import androidx.sqlite.execSQL
 
 @Database(
     entities = [GameMeta::class, KeypadLayoutRow::class, GameFile::class, AppSettingsRow::class],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 internal abstract class NineKeyDatabase : RoomDatabase() {
@@ -64,5 +64,12 @@ internal val MIGRATION_4_5 = object : Migration(4, 5) {
 internal val MIGRATION_5_6 = object : Migration(5, 6) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE game_meta ADD COLUMN `compatibilityMode` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** v7: grid or list view for the Library and Favourites (app settings). */
+internal val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE app_settings ADD COLUMN `libraryView` TEXT NOT NULL DEFAULT 'Grid'")
     }
 }

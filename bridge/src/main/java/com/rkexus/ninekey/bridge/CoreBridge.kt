@@ -367,6 +367,7 @@ internal class CoreBridge @Inject constructor(
         dynamicColor: Boolean?,
         defaultPreset: Preset?,
         haptics: Boolean?,
+        libraryView: LibraryView?,
     ) {
         require(defaultPreset != Preset.Custom) { "Custom is not a preset" }
         val current = withContext(Dispatchers.IO) { currentAppSettings() }
@@ -377,6 +378,7 @@ internal class CoreBridge @Inject constructor(
                     dynamicColor = dynamicColor ?: current.dynamicColor,
                     defaultPreset = defaultPreset ?: current.defaultPreset,
                     haptics = haptics ?: current.haptics,
+                    libraryView = libraryView ?: current.libraryView,
                 ),
             ),
         )

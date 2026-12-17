@@ -1,5 +1,6 @@
 package com.rkexus.ninekey.bridge.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.PrimaryKey
@@ -7,6 +8,7 @@ import androidx.room.Query
 import androidx.room.Upsert
 import com.rkexus.ninekey.bridge.AppSettings
 import com.rkexus.ninekey.bridge.AppTheme
+import com.rkexus.ninekey.bridge.LibraryView
 import com.rkexus.ninekey.bridge.Preset
 import kotlinx.coroutines.flow.Flow
 
@@ -18,6 +20,7 @@ internal data class AppSettingsRow(
     val dynamicColor: Boolean,
     val defaultPreset: String,
     val haptics: Boolean,
+    @ColumnInfo(defaultValue = "Grid") val libraryView: String = LibraryView.Grid.name,
 ) {
     fun toModel(): AppSettings {
         val defaults = AppSettings()
@@ -27,6 +30,7 @@ internal data class AppSettingsRow(
             defaultPreset = Preset.entries.firstOrNull { it.name == defaultPreset && it != Preset.Custom }
                 ?: defaults.defaultPreset,
             haptics = haptics,
+            libraryView = LibraryView.entries.firstOrNull { it.name == libraryView } ?: defaults.libraryView,
         )
     }
 
@@ -38,6 +42,7 @@ internal data class AppSettingsRow(
             dynamicColor = settings.dynamicColor,
             defaultPreset = settings.defaultPreset.name,
             haptics = settings.haptics,
+            libraryView = settings.libraryView.name,
         )
     }
 }

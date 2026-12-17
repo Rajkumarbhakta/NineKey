@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
@@ -41,7 +42,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rkexus.ninekey.bridge.LibraryView
+import com.rkexus.ninekey.ui.components.GameListItem
 import com.rkexus.ninekey.ui.components.GameTile
+import com.rkexus.ninekey.ui.components.LibraryViewButton
 import com.rkexus.ninekey.ui.components.NineKeyLargeTopAppBar
 import com.rkexus.ninekey.ui.components.NineKeySnackbarHost
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
@@ -53,11 +57,18 @@ fun FavouritesScreen(
     viewModel: FavouritesViewModel = hiltViewModel(),
 ) {
     val favourites by viewModel.favourites.collectAsStateWithLifecycle()
+    val view by viewModel.view.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { NineKeyLargeTopAppBar("Favourites", scrollBehavior) },
+        topBar = {
+            NineKeyLargeTopAppBar(
+                "Favourites",
+                scrollBehavior,
+                actions = { if (!favourites.isNullOrEmpty()) LibraryViewButton(view, viewModel::setView) },
+            )
+        },
         snackbarHost = { NineKeySnackbarHost() },
     ) { innerPadding ->
         val games = favourites
@@ -66,8 +77,9 @@ fun FavouritesScreen(
             games.isEmpty() -> NoFavourites(innerPadding, onBrowseLibrary)
             else -> {
                 val layoutDirection = LocalLayoutDirection.current
+                val list = view == LibraryView.List
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 150.dp),
+                    columns = if (list) GridCells.Fixed(1) else GridCells.Adaptive(minSize = 150.dp),
                     contentPadding = PaddingValues(
                         start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
                         top = innerPadding.calculateTopPadding(),
@@ -75,11 +87,17 @@ fun FavouritesScreen(
                         bottom = innerPadding.calculateBottomPadding() + 24.dp,
                     ),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = if (list) Arrangement.Top else Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize().consumeWindowInsets(innerPadding),
                 ) {
-                    items(games, key = { it.key }) { game ->
-                        GameTile(game, onClick = { onOpenGame(game) })
+                    if (list) {
+                        itemsIndexed(games, key = { _, game -> game.key }) { index, game ->
+                            GameListItem(game, index, games.size, onClick = { onOpenGame(game) })
+                        }
+                    } else {
+                        items(games, key = { it.key }) { game ->
+                            GameTile(game, onClick = { onOpenGame(game) })
+                        }
                     }
                 }
             }

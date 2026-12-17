@@ -83,6 +83,7 @@ interface NineKeyBridge {
         dynamicColor: Boolean? = null,
         defaultPreset: Preset? = null,
         haptics: Boolean? = null,
+        libraryView: LibraryView? = null,
     )
 
     /**

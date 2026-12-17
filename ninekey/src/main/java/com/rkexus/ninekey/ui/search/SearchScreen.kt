@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.bridge.Game
-import com.rkexus.ninekey.ui.components.GameArt
+import com.rkexus.ninekey.ui.components.GameRow
 import com.rkexus.ninekey.ui.components.LocalAppActions
 import com.rkexus.ninekey.ui.components.NineKeySnackbarHost
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
@@ -189,35 +189,7 @@ private fun SearchChip(label: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun ResultRow(game: Game, query: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            GameArt(game.iconPath, androidx.compose.foundation.shape.RoundedCornerShape(18.dp), Modifier.size(56.dp), iconFraction = 0.7f)
-            Spacer(Modifier.size(16.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    highlight(game.title, query, MaterialTheme.colorScheme.primary),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    listOf(game.vendor, game.version).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            Icon(
-                NineKeyIcons.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
+    GameRow(game, onClick, title = highlight(game.title, query, MaterialTheme.colorScheme.primary))
 }
 
 /** Bold Backlight on the matched part of the title, as in the design. */

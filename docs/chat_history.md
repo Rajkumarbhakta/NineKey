@@ -544,3 +544,28 @@ Small test games were built for this: Orbit Test (uses a 3D class the core doesn
 
 **Open point**
 - On a fast phone the splash shows for well under a second, so the pulse is barely seen.
+
+## 2026-12-17 — Session 2 (cont.): Library grid or list
+
+**Asked:** "testing done then commit these" (splash committed: `521c52ae`), then "do the grid list toggle". The design only has the grid; the plan asks for a grid or list toggle.
+
+**Rajkumar decided**
+- **Switch:** an icon in the top bar next to Sort (list icon while in grid, grid icon while in list).
+- **List rows:** like the Search results: 56dp game icon, title, vendor · version, arrow; tap opens Game details; the rows sit in one rounded card.
+- **Remembered** with the app settings, and Favourites uses the same view.
+
+**Decided by me (tell me if you want otherwise)**
+- Favourites gets the same top bar switch (only while it has games); changing it there changes the Library too.
+- In the list, the search pill, Continue playing card and "All games" heading stay as in the grid.
+- Sort order is still not remembered across restarts (unchanged).
+
+### Built
+- **Bridge:** `LibraryView` (Grid, List) in `AppSettings`; `app_settings.libraryView`, DB version 7 with migration; `changeAppSettings(libraryView = …)`.
+- **App:** `ui/components/GameRow.kt`: `GameRow` (shared with Search), `GameListItem` (rows joined into one rounded card), `LibraryViewButton`; Library and Favourites show tiles or rows; new ListView icon.
+
+### Checked (phone R9ZY30X6A8H)
+- DB upgrade 6→7 without errors.
+- Library: list icon → 12 games as rows in one card; scrolls past the Import button; grid icon → back to tiles.
+- Favourites shows Diamond Rush as a row; the choice stays after a restart.
+- Tapping a row opens Game details; Search results look as before.
+- Left on Grid, as before.
