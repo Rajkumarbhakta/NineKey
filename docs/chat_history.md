@@ -744,7 +744,7 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 - **Testing note:** quick `adb` taps are often missed by Diamond Rush in every build (it checks keys once per frame). Hold keys for about 250 ms when testing.
 - Phone left as before: committed build installed, Diamond Rush on ScaleFX, counter off, no `ninekey-hd` file.
 
-### Menu button covered the game (fixed, not committed)
+### Menu button covered the game (fixed; committed with the top strip, `0dcc893e`)
 **Rajkumar:** the pause/Menu button hides part of the game ("see the original design, it's above the game"), with a screenshot: in Diamond Rush the Menu pill covered the silver key counter.
 - **Design 10:** the Menu pill sits in its own strip above the game (12dp, the 36dp pill, 12dp); the game starts below it. Design 13 (landscape) keeps the round pause button beside the game.
 - **Branch:** the HD-sprites code was put in a git stash ("spike/hd-sprites: HD sprites proof of concept (uncommitted)") and this was done on `spike/bridge`.
@@ -761,7 +761,7 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 - **Side effect:** the game's bottom edge moved down 60dp. On this phone it now runs about 6dp under the top of the Left/Right soft keys (only the frame of the game's bottom bar; its numbers still show).
 - **Seen in passing (not from this change):** the keypad editor's preview shows a dark area instead of the game's picture.
 
-### Top strip: smaller, game name, screenshot button (not committed)
+### Top strip: smaller, game name, screenshot button (committed `0dcc893e`)
 **Rajkumar** (marked-up screenshot): the soft keys now overlap the bottom of the game. Asked to:
 - reduce the space above and below the Menu button;
 - add the game's name on the left;
