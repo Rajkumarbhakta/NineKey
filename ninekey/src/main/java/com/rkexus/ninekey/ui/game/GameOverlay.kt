@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -77,6 +78,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.bridge.Filter
 import com.rkexus.ninekey.bridge.KeypadOrientation
+import com.rkexus.ninekey.bridge.Scaling
+import com.rkexus.ninekey.bridge.portraitPictureBottomDp
 import com.rkexus.ninekey.bridge.KeysShown
 import com.rkexus.ninekey.bridge.game.AiArt
 import com.rkexus.ninekey.bridge.game.GameSession
@@ -133,6 +136,8 @@ fun GameOverlay(
     val orientation = if (landscape) KeypadOrientation.Landscape else KeypadOrientation.Portrait
     val keypad by (if (landscape) viewModel.landscapeKeypad else viewModel.portraitKeypad)
         .collectAsStateWithLifecycle()
+    val gameScreen by session.gameScreen.collectAsStateWithLifecycle()
+    val density = LocalDensity.current.density
 
     Box(Modifier.fillMaxSize()) {
         if (started && keypadUsable && !editingKeypad) {
@@ -141,6 +146,15 @@ fun GameOverlay(
                     layout = it,
                     onPress = session::pressKey,
                     onRelease = session::releaseKey,
+                    // Portrait with only the D-pad or only the number pad: that pad fills the space under the game.
+                    fillBelowGame = if (landscape) null else { areaW, areaH ->
+                        gameScreen?.let { screen ->
+                            portraitPictureBottomDp(
+                                areaW, areaH, PORTRAIT_MENU_STRIP_DP.toFloat(), screen.width, screen.height,
+                                settings?.scaling ?: Scaling.Fit, settings?.wholeScale ?: 0, density,
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxSize().windowInsetsPadding(safe),
                 )
             }

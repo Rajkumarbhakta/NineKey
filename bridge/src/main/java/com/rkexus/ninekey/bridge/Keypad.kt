@@ -91,12 +91,14 @@ data class KeyPlacement(
     val opacity: Float = 1f,
     /** Hidden by the player, one key at a time (apart from the D-pad / number pad choice). */
     val hidden: Boolean = false,
+    /** Extra width only (1 = the key's own shape); set by a pad that fills the screen, never saved. */
+    val widthStretch: Float = 1f,
 ) {
     /** The key's centre in an area of [width] × [height] dp. */
     fun centerIn(width: Float, height: Float): Pair<Float, Float> =
         (if (fromRight) width - x else x) to (if (fromBottom) height - y else y)
 
-    val widthDp: Float get() = key.baseWidthDp * scale
+    val widthDp: Float get() = key.baseWidthDp * scale * widthStretch
     val heightDp: Float get() = key.baseHeightDp * scale
 
     /** The same key with its centre at ([cx], [cy]) in a [width] × [height] dp area. */

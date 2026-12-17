@@ -26,6 +26,9 @@ interface GameSession {
      */
     val keypadUsable: StateFlow<Boolean>
 
+    /** The size in pixels of the screen the game draws on (null until it shows one). */
+    val gameScreen: StateFlow<GameScreen?>
+
     /** AI HD's work on this start; always [AiArt.Idle] for other HD graphics settings. */
     val aiArt: StateFlow<AiArt>
 
@@ -76,3 +79,7 @@ sealed interface AiArt {
     /** This phone's GPU can't run the AI model: the game uses Pixel-art HD instead. */
     data object Unavailable : AiArt
 }
+
+/** The game's own screen size, as the game sees it. */
+data class GameScreen(val width: Int, val height: Int)
+

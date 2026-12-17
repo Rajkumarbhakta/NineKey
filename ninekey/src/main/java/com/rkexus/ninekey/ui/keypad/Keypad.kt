@@ -23,6 +23,7 @@ import com.rkexus.ninekey.bridge.GameKey
 import com.rkexus.ninekey.bridge.KeyPlacement
 import com.rkexus.ninekey.bridge.KeypadKey
 import com.rkexus.ninekey.bridge.KeypadLayout
+import com.rkexus.ninekey.bridge.fillingFreeArea
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -37,6 +38,11 @@ fun Keypad(
     onPress: (GameKey) -> Unit,
     onRelease: (GameKey) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Where the game's picture ends in this area (dp from its top), for a D-pad-only or
+     * number-pad-only layout to fill the space below; null when the picture's place isn't known.
+     */
+    fillBelowGame: ((areaW: Float, areaH: Float) -> Float?)? = null,
 ) {
     val press by rememberUpdatedState(onPress)
     val release by rememberUpdatedState(onRelease)
@@ -44,13 +50,15 @@ fun Keypad(
     BoxWithConstraints(modifier) {
         val areaW = maxWidth.value
         val areaH = maxHeight.value
-        layout.visibleKeys.forEach { placement -> key(placement.key) {
+        val shown = fillBelowGame?.invoke(areaW, areaH)?.let { layout.fillingFreeArea(areaW, areaH, it) } ?: layout
+        shown.visibleKeys.forEach { placement -> key(placement.key) {
             val (left, top) = placement.topLeftIn(areaW, areaH)
             var pressed by remember { mutableStateOf(emptySet<GameKey>()) }
             val key = placement.key
             KeyFace(
                 key = key,
                 scale = placement.scale,
+                widthStretch = placement.widthStretch,
                 pressed = pressed,
                 modifier = Modifier
                     .offset(left.dp, top.dp)

@@ -47,6 +47,7 @@ The MVP ships the new experience on top of the existing emulator core; graphics 
 | MVP (v1.0) | Game details: settings, controls, stats (time played, last played) | One place to tune a game |
 | MVP (v1.0) | Per-game settings as a bottom sheet with presets (Auto, Sharp, Smooth, Original) | Replaces long preference screens |
 | MVP (v1.0) | Visual keypad editor: drag, resize, opacity, layout per orientation | The biggest pain point in today's apps |
+| MVP (v1.0) | D-pad only / Number pad only fills the screen under the game (portrait) | Big, easy-to-hit keys when the player only needs one pad |
 | MVP (v1.0) | Upscaling filters (xBRZ, ScaleFX) and an integer-scale option | Instant visual win on every 2D game |
 | MVP (v1.0) | In-game overlay: pause, quick settings, screenshot, exit | Basic control without leaving the game |
 | MVP (v1.0) | Crash reports and usage statistics (Firebase Crashlytics and Analytics), with a "Share crash reports and usage statistics" switch in Settings > About, on by default | Fix crashes fast and learn which games and settings matter, with the user in control |

@@ -35,14 +35,14 @@ import com.rkexus.ninekey.bridge.KeypadKey
  * of the scaled size. [pressed] holds the game keys pressed on it right now.
  */
 @Composable
-fun KeyFace(key: KeypadKey, scale: Float, pressed: Set<GameKey>, modifier: Modifier = Modifier) {
+fun KeyFace(key: KeypadKey, scale: Float, pressed: Set<GameKey>, modifier: Modifier = Modifier, widthStretch: Float = 1f) {
     Box(
-        modifier.size((key.baseWidthDp * scale).dp, (key.baseHeightDp * scale).dp),
+        modifier.size((key.baseWidthDp * scale * widthStretch).dp, (key.baseHeightDp * scale).dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
-                .requiredSize(key.baseWidthDp.dp, key.baseHeightDp.dp)
+                .requiredSize((key.baseWidthDp * widthStretch).dp, key.baseHeightDp.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
@@ -51,7 +51,7 @@ fun KeyFace(key: KeypadKey, scale: Float, pressed: Set<GameKey>, modifier: Modif
             when (key) {
                 KeypadKey.DPad -> DPadFace(pressed)
                 KeypadKey.SoftLeft, KeypadKey.SoftRight -> SoftKeyFace(key.label, key.gameKey in pressed)
-                else -> NumberKeyFace(key.label, key.letters, key.gameKey in pressed)
+                else -> NumberKeyFace(key.label, key.letters, key.gameKey in pressed, widthStretch)
             }
         }
     }
@@ -97,13 +97,13 @@ private fun keySp(size: Float): TextUnit {
 
 /** Design 10: 52×40, corner 14, number 600 17sp with its letters 500 10sp underneath. */
 @Composable
-private fun NumberKeyFace(label: String, letters: String?, pressed: Boolean) {
+private fun NumberKeyFace(label: String, letters: String?, pressed: Boolean, widthStretch: Float = 1f) {
     val colors = keyColors(pressed)
     val style = LocalKeypadStyle.current
     val shape = RoundedCornerShape(14.dp)
     Box(
         Modifier
-            .requiredSize(52.dp, 40.dp)
+            .requiredSize((52 * widthStretch).dp, 40.dp)
             .keyBackground(colors, shape),
         contentAlignment = Alignment.Center,
     ) {

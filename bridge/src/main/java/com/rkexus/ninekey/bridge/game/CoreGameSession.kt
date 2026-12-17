@@ -66,6 +66,8 @@ internal class CoreGameSession(
     override val editingKeypad: StateFlow<Boolean> = _editingKeypad.asStateFlow()
     private val _keypadUsable = MutableStateFlow(false)
     override val keypadUsable: StateFlow<Boolean> = _keypadUsable.asStateFlow()
+    private val _gameScreen = MutableStateFlow<GameScreen?>(null)
+    override val gameScreen: StateFlow<GameScreen?> = _gameScreen.asStateFlow()
     override val aiArt: StateFlow<AiArt> = activity.aiArt.asStateFlow()
 
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -345,6 +347,10 @@ internal class CoreGameSession(
 
     override fun onScreenShown(displayable: Displayable) {
         val drawn = displayable is Canvas
+        if (displayable is Canvas && displayable.width > 0 && displayable.height > 0) {
+            val screen = GameScreen(displayable.width, displayable.height)
+            if (_gameScreen.value != screen) _gameScreen.value = screen
+        }
         if (_keypadUsable.value != drawn) {
             if (!drawn) main.post(::releaseAllKeys)
             _keypadUsable.value = drawn

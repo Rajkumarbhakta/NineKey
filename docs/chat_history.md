@@ -1081,4 +1081,12 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
   - **Settings > Storage** now has one row, "AI models" ("1 of 4 on this phone", or "Download sharper AI art for HD graphics" when none); the model rows and their dialogs moved off that page.
   - **Sample pictures** are a small gem sprite I drew (no game art), upscaled by each model on the Mac (`assets/ai-previews/`, matched by model id; the 16-bit and 8-bit use the 32-bit's picture because they look the same). A new catalog model with no picture of its own simply shows no sample.
   - Tested on the emulator: screen, download progress, Delete state, and the Settings row text. Product Plan updated (feature row and screens table).
+- **Rajkumar (2026-12-18):** "when user use dpad only bring the dpad to the middle of the screen and resize to take full remaining screen, same for num pad also". Answers: **automatic** for the D-pad and Number pad choices; the free area is **everything under the game picture**; **portrait only** (landscape unchanged); in the editor the filled pad **follows the screen** (no moving or resizing).
+- **Built (uncommitted):**
+  - With Keypad set to **D-pad** (portrait), the D-pad is centred in the area under the game and made as big as fits (a square). With **Number pad**, the 3 × 4 grid spreads over the whole area, and each key is stretched wider to fill its cell (a new `widthStretch` on the placement, never saved) so there are only small gaps. The soft keys stay in the area's top corners.
+  - Works from the game's real picture size: the bridge now exposes `gameScreen` (`GameSession`), and `KeypadFill.kt` works out where the picture ends for Fit, Whole number and Original size scaling, then places the pad. If the free area is too short (under 96 dp for the pad) the player's own layout is used.
+  - The player's own positions and sizes are not changed: choosing **Both** again brings them back.
+  - **Keypad editor** shows the same filled pad in portrait; keys can be selected, hidden and faded, but not dragged or sized (the panel says why).
+  - **Rajkumar (screenshot):** the number pad had big gaps between keys (keys kept their shape). Fixed by widening the keys to their cells.
+  - Tested on the emulator with Diamond Rush: D-pad and Number pad fill the space under the game, the editor matches and a drag does nothing; set back to Both afterwards.
 

@@ -90,6 +90,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.rkexus.ninekey.bridge.KeyPlacement
 import com.rkexus.ninekey.bridge.KeypadKey
 import com.rkexus.ninekey.bridge.KeypadLayout
+import com.rkexus.ninekey.bridge.Scaling
+import com.rkexus.ninekey.bridge.filledOrNull
+import com.rkexus.ninekey.bridge.portraitPictureBottomDp
 import com.rkexus.ninekey.bridge.KeypadOrientation
 import com.rkexus.ninekey.bridge.KeysShown
 import com.rkexus.ninekey.bridge.game.PORTRAIT_MENU_STRIP_DP
@@ -171,15 +174,22 @@ fun KeypadEditor(
                     if (withDone) DoneButton(viewModel.loaded, onDone)
                 }
             }
+            // Portrait with only the D-pad or only the number pad: the pad fills the space under the game.
+            val filled = if (viewModel.orientation == KeypadOrientation.Portrait) {
+                viewModel.layout.filledOrNull(screen.first, screen.second, portraitPreviewBottom(screen.first, screen.second, preview))
+            } else {
+                null
+            }
             val controls: @Composable () -> Unit = {
                 OrientationTabs(viewModel.orientation, { viewModel.orientation = it; viewModel.selection = null }, Modifier.padding(horizontal = 16.dp))
                 KeysShownGroup(viewModel.layout.shown, viewModel::setShown, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
-                SelectionPanel(viewModel, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+                SelectionPanel(viewModel, filled != null, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
             }
             val editorScreen: @Composable () -> Unit = {
                 if (viewModel.loaded) {
                     EditorScreen(
-                        layout = viewModel.layout,
+                        layout = filled ?: viewModel.layout,
+                        locked = filled != null,
                         orientation = viewModel.orientation,
                         screenW = screen.first,
                         screenH = screen.second,
@@ -329,7 +339,7 @@ fun KeysShownGroup(selected: KeysShown, onSelect: (KeysShown) -> Unit, modifier:
 
 /** Design 12: "Key 5 selected" with Size and Opacity sliders; a hint when nothing is selected. */
 @Composable
-private fun SelectionPanel(viewModel: KeypadEditorViewModel, modifier: Modifier = Modifier) {
+private fun SelectionPanel(viewModel: KeypadEditorViewModel, locked: Boolean, modifier: Modifier = Modifier) {
     val selection = viewModel.selection
     val placement = (selection as? KeypadSelection.Key)?.let { viewModel.layout.placement(it.key) }
     Surface(
@@ -351,8 +361,16 @@ private fun SelectionPanel(viewModel: KeypadEditorViewModel, modifier: Modifier 
                             Text(if (placement.hidden) "Show key" else "Hide key")
                         }
                     }
-                    PercentSlider("Size", placement.scale, KeyPlacement.MIN_SCALE..KeyPlacement.MAX_SCALE, viewModel::beginChange) {
-                        viewModel.setScale(placement.key, it)
+                    if (locked) {
+                        Text(
+                            "Fills the screen. Choose Both to size and place keys yourself.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        PercentSlider("Size", placement.scale, KeyPlacement.MIN_SCALE..KeyPlacement.MAX_SCALE, viewModel::beginChange) {
+                            viewModel.setScale(placement.key, it)
+                        }
                     }
                     PercentSlider("Opacity", placement.opacity, KeyPlacement.MIN_OPACITY..1f, viewModel::beginChange) {
                         viewModel.setOpacity(selection, it)
@@ -368,7 +386,11 @@ private fun SelectionPanel(viewModel: KeypadEditorViewModel, modifier: Modifier 
                 else -> {
                     Text("Tap a key to change it", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
                     Text(
-                        "Drag keys to move them. Each key has its own size and opacity.",
+                        if (locked) {
+                            "This pad fills the screen under the game. Choose Both to place keys yourself; your positions are kept."
+                        } else {
+                            "Drag keys to move them. Each key has its own size and opacity."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -427,6 +449,8 @@ private fun PercentSlider(
 @Composable
 private fun EditorScreen(
     layout: KeypadLayout,
+    /** The keys follow the screen (a pad filling it), so they can't be moved. */
+    locked: Boolean,
     orientation: KeypadOrientation,
     screenW: Float,
     screenH: Float,
@@ -466,7 +490,7 @@ private fun EditorScreen(
                             onMove(current.key, l + current.widthDp / 2 + dx, t + current.heightDp / 2 + dy)
                             return true
                         }
-                        customActions = listOf(
+                        customActions = if (locked) emptyList() else listOf(
                             CustomAccessibilityAction("Move left") { nudge(-NUDGE_DP, 0f) },
                             CustomAccessibilityAction("Move right") { nudge(NUDGE_DP, 0f) },
                             CustomAccessibilityAction("Move up") { nudge(0f, -NUDGE_DP) },
@@ -474,7 +498,8 @@ private fun EditorScreen(
                         )
                     }
                     .pointerInput(placement.key) { detectTapGestures { onSelect(placement.key) } }
-                    .pointerInput(placement.key, k) {
+                    .pointerInput(placement.key, k, locked) {
+                        if (locked) return@pointerInput
                         var cx = 0f
                         var cy = 0f
                         detectDragGestures(
@@ -496,7 +521,7 @@ private fun EditorScreen(
                     },
             ) {
                 // A hidden key stays here, faint, so it can be selected and shown again.
-                KeyFace(placement.key, placement.scale * k, emptySet(), Modifier.alpha(if (placement.hidden) 0.2f else LocalKeypadStyle.current.opacity(placement.opacity)))
+                KeyFace(placement.key, placement.scale * k, emptySet(), Modifier.alpha(if (placement.hidden) 0.2f else LocalKeypadStyle.current.opacity(placement.opacity)), placement.widthStretch)
                 if (isSelected) {
                     SelectionMarks(placement.widthDp * k, placement.heightDp * k)
                 } else if (placement.hidden) {
@@ -638,3 +663,15 @@ private fun ToolToggle(icon: ImageVector, label: String, checked: Boolean, onChe
 
 /** One TalkBack "Move" step, the same as the snap grid. */
 private const val NUDGE_DP = 8f
+
+/**
+ * Where the game's picture ends in the portrait editor (dp from the top of the area): the same
+ * place [GamePreview] draws it, fitted under the menu strip.
+ */
+private fun portraitPreviewBottom(screenW: Float, screenH: Float, preview: ImageBitmap?): Float {
+    val ratio = preview?.let { it.width.toFloat() / it.height } ?: (3f / 4f)
+    // The picture's shape only matters here, so a 1000-pixel-wide screen of that shape stands in.
+    return portraitPictureBottomDp(
+        screenW, screenH, PORTRAIT_MENU_STRIP_DP.toFloat(), 1000, (1000 / ratio).roundToInt(), Scaling.Fit, 0, 1f,
+    )
+}
