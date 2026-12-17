@@ -777,3 +777,9 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
   - the game's bottom edge now ends above the soft keys;
   - the screenshot button saved `Diamond_Rush_20261217-203757.png` and showed the message (it covers the strip for a few seconds);
   - Menu opens the pause menu (strip hidden while paused) and Exit game works.
+
+### HD sprites spike kept
+**Rajkumar:** "keep the scale fx changes and commit it also".
+- Committed the HD-sprites spike as `5f1fa21d` on its own branch `spike/hd-sprites` (from `5531ce2e`). It's not merged into `spike/bridge`, because it changes the core well beyond the agreed ScaleFX hook.
+- The git stash is used up (nothing left in it).
+- Work continues on `spike/bridge`.
