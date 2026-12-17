@@ -602,3 +602,39 @@ Small test games were built for this: Orbit Test (uses a 3D class the core doesn
 - The Outline colour (#4E6B5C) is 2.4:1 on cards, below the 3:1 that controls need. It's the ring of a switch that's off. The design sets this colour, so it's Rajkumar's call.
 
 **Rajkumar:** "it looks good", so it's committed. The Outline colour wasn't answered, so it stays as the design has it for now.
+
+## 2026-12-17 — Session 2 (cont.): Cover-to-game launch motion
+
+**Asked:** "it looks good" (accessibility pass committed: `a08779b6`), then "complete the animation part". The plan: "the game cover expands into the game screen on launch". The design has the "Starting a game" screen (design 09).
+
+**Decided by me (tell me if you want otherwise)**
+- **Motion:** a panel opens out from the cover to the whole screen, its colour going from the cover's tile colour to Night. The art travels to its place on the Starting screen (corner 48 or 24 → 36dp). Title, indicator and "Starting the game" fade in over the last part. It uses the expressive slow spatial spring.
+- **Where:** the Play button on Game details (from the big cover) and the Resume button on the Continue playing card (from its cover). A home-screen shortcut has no cover, so the Starting screen fades in.
+- **Hand-over:** the app shows the Starting screen while the game's process loads. The game screen opens on the same screen, in the same place, then fades it out once the game runs. Before this, the game started on a blank dark screen for about a second.
+- **The tip** ("tap Menu…", first game only) is only on the game screen's copy, so it now fades in instead of popping.
+- **Back** does nothing while a game is starting. The Starting screen goes away when the game screen covers the app, when a game fails to start, or after 15 seconds as a safety net.
+
+### Built
+- `ui/game/StartingScreen.kt`: design 09 as one shared composable (moved out of `GameOverlay`).
+- `ui/launch/GameLaunch.kt`: `GameLauncher` (`LocalGameLauncher`), `rememberLaunchSource` (remembers where a cover is) and `GameLaunchOverlay` (the motion).
+- `NineKeyActivity`: provides the launcher, draws the overlay, clears it in `onStop` and on a game failure; shortcuts go through it.
+- Game details and Library call the launcher (the view models' `play` removed).
+- `GameArt` keeps loaded icons in memory, so the moving cover has its picture in the first frame.
+- Game screen: `windowDisablePreview` (no blank window while its process starts); the bridge starts it without a window animation; the overlay always opens on the Starting screen.
+
+### Checked (phone R9ZY30X6A8H)
+- Slowed down 5× (animation scale put back to 1): from the Game details cover and from the Continue playing card, the panel opens, the art moves and the text fades in; settled, it matches design 09.
+- Hand-over: the game screen's Starting screen appears at the same pixels as the app's, then fades into the game.
+- Exit game returns to Game details or Library with nothing left over.
+- Shortcut start (same intent as a home-screen shortcut): the Starting screen fades in, then the game.
+- A game that can't start (Diamond Rush with its start entry removed for the test, file restored, checksum matches): "couldn't start" screen, no Starting screen on top.
+
+### Status bar in games
+**Rajkumar:** "show status bar while the game is in portrait mode".
+- Before: while a game ran, the core hid the status bar and navigation bar and left an empty grey (#212121) strip at the top.
+- Now (in `BridgeGameActivity`, core untouched): in portrait the status bar (clock, battery) stays on screen; in landscape the game keeps the whole screen. It's applied again after each thing the core does to hide it: a new game screen, window focus, rotation.
+- **Decided by me:** the strip behind the status bar is Night (#0B1611) instead of the core's grey, like the rest of NineKey, so the hand-over from the app no longer changes its colour. The navigation bar stays hidden as before.
+- Checked on R9ZY30X6A8H: portrait shows the status bar on Night; landscape (rotation forced, then settings put back) is full screen; back to portrait shows it again on Night.
+
+### Open question
+- (Behaviour from before) a game counts as started when it sets its first screen, a moment before it draws. For a split second you can see an empty dark screen with the Menu button.

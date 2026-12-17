@@ -1,9 +1,16 @@
 package com.rkexus.ninekey.bridge.game
 
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Bundle
 import android.os.Process
 import android.util.Log
+import android.view.View
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.rkexus.ninekey.bridge.GameFailure
 import com.rkexus.ninekey.bridge.GameFailure.Companion.putInto
 import java.util.concurrent.atomic.AtomicBoolean
@@ -13,6 +20,7 @@ import javax.microedition.shell.MicroActivity
 import javax.microedition.shell.NineKeyMicroActivity
 import kotlin.system.exitProcess
 import ru.playsoftware.j2meloader.util.Constants
+import ru.playsoftware.j2meloader.R as CoreR
 
 /**
  * The core's game screen ([MicroActivity], unchanged) with NineKey's hooks. The app subclasses
@@ -45,6 +53,44 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
             if (!sent) previous?.uncaughtException(thread, error)
         }
         super.onCreate(savedInstanceState)
+        applyBarColours()
+    }
+
+    /**
+     * Behind the status bar: NineKey's background instead of the core's grey (the core's
+     * edge-to-edge style and the strip it keeps under the bar both use it). Again after a
+     * rotation, which brings the grey back.
+     */
+    private fun applyBarColours() {
+        enableEdgeToEdge(SystemBarStyle.dark(STATUS_STRIP_COLOR), SystemBarStyle.dark(Color.BLACK))
+        findViewById<View>(CoreR.id.statusbar_view)?.setBackgroundColor(STATUS_STRIP_COLOR)
+    }
+
+    /**
+     * In portrait the status bar (clock, battery) stays on screen; in landscape the game keeps
+     * the whole screen. The core hides it whenever a game screen shows or the window gets focus,
+     * so this runs after each of those.
+     */
+    private fun applyStatusBar() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+            controller.show(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyStatusBar()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        window.decorView.post {
+            applyBarColours()
+            applyStatusBar()
+        }
     }
 
     /** The core couldn't load the game; it would show its own error dialog here. */
@@ -95,6 +141,8 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
             started = true
             hooks?.onScreenShown(displayable)
         }
+        // After the core's own (posted) system bar change for the new screen.
+        window.decorView.post(::applyStatusBar)
     }
 
     override fun onResume() {
@@ -127,3 +175,6 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
 annotation class GameActivityClass
 
 private const val TAG = "NineKeyGame"
+
+/** NineKey's Night (#0B1611), as in the app. */
+private const val STATUS_STRIP_COLOR = 0xFF0B1611.toInt()

@@ -46,6 +46,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.bridge.Game
 import com.rkexus.ninekey.bridge.LibraryView
 import com.rkexus.ninekey.ui.components.GameArt
+import com.rkexus.ninekey.ui.launch.LaunchSource
+import com.rkexus.ninekey.ui.launch.LocalGameLauncher
+import com.rkexus.ninekey.ui.launch.rememberLaunchSource
 import com.rkexus.ninekey.ui.components.GameListItem
 import com.rkexus.ninekey.ui.components.LibraryViewButton
 import com.rkexus.ninekey.ui.components.GameTile
@@ -63,12 +66,13 @@ fun LibraryRouteScreen(
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val launcher = LocalGameLauncher.current
     LibraryScreen(
         state = state,
         onSortChange = viewModel::setSort,
         onViewChange = viewModel::setView,
         onOpenSearch = onOpenSearch,
-        onPlay = viewModel::play,
+        onPlay = launcher::play,
         onOpenGame = onOpenGame,
     )
 }
@@ -80,7 +84,7 @@ fun LibraryScreen(
     onSortChange: (SortOrder) -> Unit,
     onViewChange: (LibraryView) -> Unit,
     onOpenSearch: () -> Unit,
-    onPlay: (Game) -> Unit,
+    onPlay: (Game, LaunchSource?) -> Unit,
     onOpenGame: (Game) -> Unit,
 ) {
     val import = LocalAppActions.current
@@ -135,7 +139,7 @@ private fun LibraryContent(
     state: LibraryUiState.Content,
     contentPadding: PaddingValues,
     onOpenSearch: () -> Unit,
-    onPlay: (Game) -> Unit,
+    onPlay: (Game, LaunchSource?) -> Unit,
     onOpenGame: (Game) -> Unit,
 ) {
     val layoutDirection = LocalLayoutDirection.current
@@ -157,7 +161,7 @@ private fun LibraryContent(
     ) {
         fullWidth(headerGap) { SearchPill(count = state.games.size, onClick = onOpenSearch) }
         state.continuePlaying?.let { game ->
-            fullWidth(headerGap) { ContinuePlayingCard(game, onOpen = { onOpenGame(game) }, onPlay = { onPlay(game) }) }
+            fullWidth(headerGap) { ContinuePlayingCard(game, onOpen = { onOpenGame(game) }, onPlay = { from -> onPlay(game, from) }) }
         }
         fullWidth(headerGap) {
             Row(
@@ -237,7 +241,9 @@ private fun SearchPill(count: Int, onClick: () -> Unit) {
 
 /** Hero card: the last game played, with a big Backlight play button. */
 @Composable
-private fun ContinuePlayingCard(game: Game, onOpen: () -> Unit, onPlay: () -> Unit) {
+private fun ContinuePlayingCard(game: Game, onOpen: () -> Unit, onPlay: (from: LaunchSource?) -> Unit) {
+    // Resume expands this cover into the Starting screen.
+    val cover = rememberLaunchSource(corner = 24.dp, iconFraction = 0.6f)
     Surface(
         onClick = onOpen,
         shape = MaterialTheme.shapes.extraLargeIncreased,
@@ -245,7 +251,7 @@ private fun ContinuePlayingCard(game: Game, onOpen: () -> Unit, onPlay: () -> Un
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            GameArt(game.iconPath, MaterialTheme.shapes.largeIncreased, Modifier.size(96.dp), iconFraction = 0.6f)
+            GameArt(game.iconPath, MaterialTheme.shapes.largeIncreased, Modifier.size(96.dp).then(cover.modifier), iconFraction = 0.6f)
             Spacer(Modifier.size(16.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("CONTINUE PLAYING", style = NineKeyOverline, color = MaterialTheme.colorScheme.primary)
@@ -260,7 +266,7 @@ private fun ContinuePlayingCard(game: Game, onOpen: () -> Unit, onPlay: () -> Un
             }
             Spacer(Modifier.size(8.dp))
             Surface(
-                onClick = onPlay,
+                onClick = { onPlay(cover.source()) },
                 shape = MaterialTheme.shapes.largeIncreased,
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,

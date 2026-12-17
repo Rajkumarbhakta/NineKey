@@ -15,6 +15,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +30,9 @@ import com.rkexus.ninekey.bridge.GameFailure
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.ui.NineKeyApp
 import com.rkexus.ninekey.ui.components.AppActions
+import com.rkexus.ninekey.ui.launch.GameLaunchOverlay
+import com.rkexus.ninekey.ui.launch.GameLauncher
+import com.rkexus.ninekey.ui.launch.LocalGameLauncher
 import com.rkexus.ninekey.ui.splash.SplashScreen
 import com.rkexus.ninekey.ui.theme.NineKeyTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -49,6 +53,13 @@ class NineKeyActivity : AppCompatActivity() {
     @Inject lateinit var bridge: NineKeyBridge
 
     private val snackbar = SnackbarHostState()
+
+    /** Starts games with the cover-to-Starting-screen motion. */
+    private val launcher: GameLauncher = GameLauncher { game ->
+        lifecycleScope.launch {
+            runCatching { bridge.launch(game) }.onFailure { launcher.finish() }
+        }
+    }
 
     /** A game that couldn't start or stopped, waiting for the app to show it. */
     private val gameFailure = MutableStateFlow<GameFailure?>(null)
@@ -93,10 +104,13 @@ class NineKeyActivity : AppCompatActivity() {
                 splash = false
             }
             NineKeyTheme(settings ?: AppSettings()) {
-                Box {
-                    NineKeyApp(appActions, snackbar, failure, onGameFailureShown = { gameFailure.value = null })
-                    AnimatedVisibility(splash, enter = EnterTransition.None, exit = fadeOut(tween(SPLASH_FADE_MS))) {
-                        SplashScreen()
+                CompositionLocalProvider(LocalGameLauncher provides launcher) {
+                    Box {
+                        NineKeyApp(appActions, snackbar, failure, onGameFailureShown = { gameFailure.value = null })
+                        launcher.current?.let { GameLaunchOverlay(it, onTimeout = launcher::finish) }
+                        AnimatedVisibility(splash, enter = EnterTransition.None, exit = fadeOut(tween(SPLASH_FADE_MS))) {
+                            SplashScreen()
+                        }
                     }
                 }
             }
@@ -106,6 +120,12 @@ class NineKeyActivity : AppCompatActivity() {
             handleShortcut(intent)
             handleIncomingFiles(intent)
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // The game screen covers the app now: coming back shows the app as it was.
+        launcher.finish()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -136,6 +156,8 @@ class NineKeyActivity : AppCompatActivity() {
     private fun handleGameFailure(intent: Intent) {
         val failure = GameFailure.from(intent) ?: return
         intent.action = null // don't show it again on recreation
+        // A game that fails before its screen draws never hides the app's Starting screen.
+        launcher.finish()
         gameFailure.value = failure
     }
 
@@ -145,7 +167,12 @@ class NineKeyActivity : AppCompatActivity() {
         val key = intent.getStringExtra(EXTRA_GAME_KEY) ?: return
         intent.action = null // don't start it again on recreation
         lifecycleScope.launch {
-            if (!bridge.launch(key)) snackbar.showSnackbar("That game isn\u2019t in your library any more")
+            // With the Starting screen when the game list is ready; straight away otherwise.
+            val game = withTimeoutOrNull(SPLASH_MAX_MS) { bridge.games.first() }?.firstOrNull { it.key == key }
+            when {
+                game != null -> launcher.play(game)
+                !bridge.launch(key) -> snackbar.showSnackbar("That game isn\u2019t in your library any more")
+            }
         }
     }
 

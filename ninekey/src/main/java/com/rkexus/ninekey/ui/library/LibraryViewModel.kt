@@ -59,10 +59,6 @@ class LibraryViewModel @Inject constructor(
     fun setView(view: LibraryView) {
         viewModelScope.launch { bridge.changeAppSettings(libraryView = view) }
     }
-
-    fun play(game: Game) {
-        viewModelScope.launch { bridge.launch(game) }
-    }
 }
 
 private val byTitle = compareBy<Game, String>(String.CASE_INSENSITIVE_ORDER) { it.title }

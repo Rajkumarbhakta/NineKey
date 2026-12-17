@@ -11,6 +11,9 @@
     <!-- Game screen: the core's theme, with the Night background while the game process starts. -->
     <style name="Theme.NineKey.Game" parent="AppTheme.NoActionBar">
         <item name="android:windowBackground">@color/nk_night</item>
+        <!-- No preview window while the game's process starts: the app keeps showing its
+             Starting screen until this one has drawn the same screen. -->
+        <item name="android:windowDisablePreview">true</item>
     </style>
 
     <color name="nk_night">#0B1611</color>

@@ -62,6 +62,9 @@ import com.rkexus.ninekey.bridge.GameDetails
 import com.rkexus.ninekey.bridge.Preset
 import com.rkexus.ninekey.ui.gamesettings.GameSettingsSheet
 import com.rkexus.ninekey.ui.components.GameArt
+import com.rkexus.ninekey.ui.launch.LaunchSource
+import com.rkexus.ninekey.ui.launch.LocalGameLauncher
+import com.rkexus.ninekey.ui.launch.rememberLaunchSource
 import com.rkexus.ninekey.ui.components.LocalAppActions
 import com.rkexus.ninekey.ui.components.LocalSnackbarHostState
 import com.rkexus.ninekey.ui.components.NineKeySnackbarHost
@@ -94,12 +97,13 @@ fun GameDetailsScreen(
         GameDetailsUiState.Gone -> LaunchedEffect(Unit) { onBack() }
         is GameDetailsUiState.Content -> {
             val actions = LocalAppActions.current
+            val launcher = LocalGameLauncher.current
             GameDetailsContent(
                 game = s.game,
                 details = s.details,
                 preset = preset,
                 onBack = onBack,
-                onPlay = { viewModel.play(s.game) },
+                onPlay = { from -> launcher.play(s.game, from) },
                 onOpenSettings = { showSettings = true },
                 onEditKeypad = { onEditKeypad(s.game) },
                 onToggleFavourite = { viewModel.toggleFavourite(s.game) },
@@ -121,7 +125,7 @@ fun GameDetailsContent(
     details: GameDetails?,
     preset: Preset?,
     onBack: () -> Unit,
-    onPlay: () -> Unit,
+    onPlay: (from: LaunchSource?) -> Unit,
     onOpenSettings: () -> Unit,
     onEditKeypad: () -> Unit,
     onToggleFavourite: () -> Unit,
@@ -162,10 +166,12 @@ private fun DetailsBody(
     details: GameDetails?,
     preset: Preset?,
     contentPadding: PaddingValues,
-    onPlay: () -> Unit,
+    onPlay: (from: LaunchSource?) -> Unit,
     onOpenSettings: () -> Unit,
     onEditKeypad: () -> Unit,
 ) {
+    // Play expands this cover into the Starting screen.
+    val cover = rememberLaunchSource(corner = 48.dp, iconFraction = 0.5f)
     Column(
         Modifier
             .fillMaxSize()
@@ -177,7 +183,7 @@ private fun DetailsBody(
         GameArt(
             game.iconPath,
             RoundedCornerShape(48.dp),
-            Modifier.padding(top = 8.dp).size(184.dp).align(Alignment.CenterHorizontally),
+            Modifier.padding(top = 8.dp).size(184.dp).align(Alignment.CenterHorizontally).then(cover.modifier),
             iconFraction = 0.5f,
         )
         Text(
@@ -193,7 +199,7 @@ private fun DetailsBody(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
-        PlayRow(onPlay, onOpenSettings, Modifier.padding(top = 24.dp))
+        PlayRow({ onPlay(cover.source()) }, onOpenSettings, Modifier.padding(top = 24.dp))
         StatsRow(game, preset, onOpenSettings, Modifier.padding(top = 16.dp))
         InfoCard(details, onEditKeypad, Modifier.padding(top = 16.dp, bottom = 24.dp))
     }

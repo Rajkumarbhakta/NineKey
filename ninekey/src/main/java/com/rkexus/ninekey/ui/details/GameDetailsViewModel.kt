@@ -59,10 +59,6 @@ class GameDetailsViewModel @AssistedInject constructor(
         viewModelScope.launch { bridge.settings(key).collect { details.value = bridge.details(key) } }
     }
 
-    fun play(game: Game) {
-        viewModelScope.launch { bridge.launch(game) }
-    }
-
     fun toggleFavourite(game: Game) {
         viewModelScope.launch { bridge.setFavourite(game, !game.isFavourite) }
     }

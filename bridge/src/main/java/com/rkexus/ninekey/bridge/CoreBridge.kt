@@ -2,6 +2,7 @@ package com.rkexus.ninekey.bridge
 
 import android.app.Application
 import android.content.Context
+import android.app.ActivityOptions
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -181,7 +182,9 @@ internal class CoreBridge @Inject constructor(
             .putExtra(Constants.KEY_MIDLET_NAME, game.title)
             .putExtra(CoreGameSession.EXTRA_GAME_KEY, game.key)
             .putExtra(CoreGameSession.EXTRA_ICON_PATH, game.iconPath)
-        activity.startActivity(intent)
+        // No window animation: the app already shows the Starting screen the game screen opens
+        // with, so the switch can't be seen (NineKey's launch motion).
+        activity.startActivity(intent, ActivityOptions.makeCustomAnimation(activity, 0, 0).toBundle())
     }
 
     /**

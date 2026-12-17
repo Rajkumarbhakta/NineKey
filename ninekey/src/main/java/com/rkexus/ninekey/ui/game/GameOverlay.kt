@@ -2,6 +2,7 @@ package com.rkexus.ninekey.ui.game
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -210,7 +211,11 @@ fun GameOverlay(
             )
         }
 
-        AnimatedVisibility(visible = !started, enter = fadeIn(), exit = fadeOut()) {
+        // Always opens on the Starting screen, the one the app was showing while this process
+        // loaded, and fades it out once the game runs: no cut even when the game is quick.
+        val starting = remember { MutableTransitionState(true) }
+        starting.targetState = !started
+        AnimatedVisibility(visibleState = starting, enter = fadeIn(), exit = fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec())) {
             StartingScreen(title = session.title, iconPath = session.iconPath, showTip = showMenuTip)
         }
 
@@ -464,55 +469,3 @@ private fun MenuRow(
     }
 }
 
-/** Design 09: shown until the game draws its first screen. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun StartingScreen(title: String, iconPath: String?, showTip: Boolean) {
-    // A Surface sets the content colour and keeps touches from reaching the game underneath.
-    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-        Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Column(
-                Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                GameArt(iconPath, RoundedCornerShape(36.dp), Modifier.size(120.dp), iconFraction = 0.5f)
-                Text(
-                    title,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                LoadingIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
-                Text(
-                    "Starting the game",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (showTip) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .widthIn(max = 480.dp)
-                        .padding(start = 24.dp, end = 24.dp, bottom = 40.dp),
-                ) {
-                    Row(
-                        Modifier.padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(NineKeyIcons.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                        Text(
-                            "Tip: tap Menu at the top right to pause, take screenshots or edit the keypad.",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}

@@ -1,6 +1,7 @@
 package com.rkexus.ninekey.ui.components
 
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -29,18 +30,23 @@ class GameArtwork(val icon: ImageBitmap, val tint: Color)
 /** Loads the icon off the main thread and derives a calm tile colour from its main hue. */
 @Composable
 fun rememberGameArtwork(iconPath: String?): GameArtwork? {
-    val art by produceState<GameArtwork?>(initialValue = null, iconPath) {
+    // Art already loaded is there in the first frame (the launch motion draws the cover again).
+    val art by produceState(initialValue = iconPath?.let(artCache::get), iconPath) {
+        if (value != null) return@produceState
         value = iconPath?.let { path ->
             withContext(Dispatchers.IO) {
                 val bitmap = BitmapFactory.decodeFile(path) ?: return@withContext null
                 val palette = Palette.from(bitmap).clearFilters().generate()
                 val swatch = palette.vibrantSwatch ?: palette.dominantSwatch
                 GameArtwork(bitmap.asImageBitmap(), swatch?.rgb?.let(::tileTone) ?: Color.Unspecified)
-            }
+            }?.also { artCache.put(path, it) }
         }
     }
     return art
 }
+
+/** Game icons are tiny (a few kB each); keep the recent ones. */
+private val artCache = LruCache<String, GameArtwork>(64)
 
 // Keep the icon's hue but pin saturation/lightness so every tile sits in the design's
 // mid-tone range (#B8503A, #7357C9, #2F8F5B…) and the icon stays readable on it.
