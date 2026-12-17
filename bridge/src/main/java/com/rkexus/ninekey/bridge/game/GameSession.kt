@@ -26,6 +26,9 @@ interface GameSession {
      */
     val keypadUsable: StateFlow<Boolean>
 
+    /** AI HD's work on this start; always [AiArt.Idle] for other HD graphics settings. */
+    val aiArt: StateFlow<AiArt>
+
     /** Time played in this session: only while the game is on screen and not paused. */
     fun playedMs(): Long
 
@@ -57,4 +60,16 @@ interface GameSession {
 
     /** Closes the game the way the core does (the game may save on the way out). */
     fun exit()
+}
+
+/** What AI HD is doing while the game runs. */
+sealed interface AiArt {
+    /** Nothing to show: not AI HD, or all the art loaded so far is ready. */
+    data object Idle : AiArt
+
+    /** Redrawing the game's art: [percent] of what the game has loaded so far. */
+    data class Making(val percent: Int) : AiArt
+
+    /** This phone's GPU can't run the AI model: the game uses Pixel-art HD instead. */
+    data object Unavailable : AiArt
 }

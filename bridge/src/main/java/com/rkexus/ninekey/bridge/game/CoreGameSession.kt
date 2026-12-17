@@ -66,6 +66,7 @@ internal class CoreGameSession(
     override val editingKeypad: StateFlow<Boolean> = _editingKeypad.asStateFlow()
     private val _keypadUsable = MutableStateFlow(false)
     override val keypadUsable: StateFlow<Boolean> = _keypadUsable.asStateFlow()
+    override val aiArt: StateFlow<AiArt> = activity.aiArt.asStateFlow()
 
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())

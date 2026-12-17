@@ -75,6 +75,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.bridge.Filter
 import com.rkexus.ninekey.bridge.GameSettings
+import com.rkexus.ninekey.bridge.HdGraphics
 import com.rkexus.ninekey.bridge.Preset
 import com.rkexus.ninekey.bridge.Scaling
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
@@ -128,7 +129,7 @@ fun GameSettingsSheet(
     }
 }
 
-private enum class Page { Main, Filter, Scaling }
+private enum class Page { Main, Filter, Scaling, Hd }
 
 @Composable
 fun GameSettingsContent(
@@ -140,7 +141,7 @@ fun GameSettingsContent(
     onFilter: (Filter) -> Unit,
     onVibration: (Boolean) -> Unit,
     onShowFrameRate: (Boolean) -> Unit,
-    onHdGraphics: (Boolean) -> Unit,
+    onHdGraphics: (HdGraphics) -> Unit,
     onReset: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf(Page.Main) }
@@ -169,7 +170,7 @@ fun GameSettingsContent(
                     onOpenScaling = { page = Page.Scaling },
                     onVibration = onVibration,
                     onShowFrameRate = onShowFrameRate,
-                    onHdGraphics = onHdGraphics,
+                    onOpenHd = { page = Page.Hd },
                     onReset = onReset,
                 )
                 Page.Filter -> ChoicePage(
@@ -209,6 +210,18 @@ fun GameSettingsContent(
                     onBack = { page = Page.Main },
                     onSelect = { onScaling(it); page = Page.Main },
                 )
+                Page.Hd -> ChoicePage(
+                    title = "HD graphics",
+                    options = listOf(
+                        Choice("Off", "The game’s own art") to HdGraphics.Off,
+                        Choice("Pixel-art HD", "Smoother edges, keeping the game’s own colours") to HdGraphics.PixelArt,
+                        Choice("AI HD", "Smooth, redrawn art. The first start takes a little longer") to HdGraphics.Ai,
+                    ),
+                    selected = settings.hdGraphics,
+                    onBack = { page = Page.Main },
+                    onSelect = { onHdGraphics(it); page = Page.Main },
+                    footnote = "Changes apply the next time the game starts.",
+                )
             }
         }
     }
@@ -224,7 +237,7 @@ private fun MainPage(
     onOpenScaling: () -> Unit,
     onVibration: (Boolean) -> Unit,
     onShowFrameRate: (Boolean) -> Unit,
-    onHdGraphics: (Boolean) -> Unit,
+    onOpenHd: () -> Unit,
     onReset: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -252,7 +265,7 @@ private fun MainPage(
         Column(Modifier.padding(vertical = 4.dp)) {
             SettingRow(NineKeyIcons.Grid, "Screen filter", filterLabel(settings), onClick = onOpenFilter)
             SettingRow(NineKeyIcons.Screen, "Scaling", scalingLabel(settings), onClick = onOpenScaling)
-            SwitchRow(NineKeyIcons.Sparkle, "HD graphics", "Sharper art from next start", settings.hdGraphics, onHdGraphics)
+            SettingRow(NineKeyIcons.Sparkle, "HD graphics", hdLabel(settings.hdGraphics), onClick = onOpenHd)
             SettingRow(NineKeyIcons.Phone, "Phone skin", "Coming soon", onClick = null)
             SettingRow(NineKeyIcons.Music, "Music", "Coming soon", onClick = null)
             SwitchRow(NineKeyIcons.Vibration, "Vibration", "Short buzz on key press", settings.vibration, onVibration)
@@ -310,6 +323,12 @@ private fun GameSettings.shownScale(): Float = when (scaling) {
 private fun scaleLabel(scale: Float): String {
     val tenths = (scale * 10).roundToInt()
     return if (tenths % 10 == 0) "${tenths / 10}×" else "${tenths / 10}.${tenths % 10}×"
+}
+
+private fun hdLabel(hd: HdGraphics): String = when (hd) {
+    HdGraphics.Off -> "Off"
+    HdGraphics.PixelArt -> "Pixel-art HD"
+    HdGraphics.Ai -> "AI HD"
 }
 
 private fun scalingLabel(s: GameSettings): String = when (s.scaling) {

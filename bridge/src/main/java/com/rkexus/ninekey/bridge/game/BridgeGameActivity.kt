@@ -15,8 +15,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.rkexus.ninekey.bridge.GameFailure
 import com.rkexus.ninekey.bridge.GameFailure.Companion.putInto
+import com.rkexus.ninekey.bridge.HdGraphics
 import com.rkexus.ninekey.bridge.SCALEFX_SCALE
-import com.rkexus.ninekey.bridge.hdGraphicsFile
+import com.rkexus.ninekey.bridge.readHdGraphics
 import com.rkexus.ninekey.bridge.scaleFxUpscale
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -30,6 +31,7 @@ import javax.microedition.shell.MicroActivity
 import javax.microedition.shell.NineKeyMicroActivity
 import kotlin.math.roundToInt
 import kotlin.system.exitProcess
+import kotlinx.coroutines.flow.MutableStateFlow
 import ru.playsoftware.j2meloader.config.Config
 import ru.playsoftware.j2meloader.util.Constants
 import ru.playsoftware.j2meloader.R as CoreR
@@ -102,21 +104,43 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
         }
     }
 
+    /** AI HD's progress for the overlay (set on the core's "NineKeyHd" thread). */
+    internal val aiArt = MutableStateFlow<AiArt>(AiArt.Idle)
+
     /**
-     * HD graphics (the game settings switch): the game is drawn at 3× inside the core, its art
-     * upscaled once with ScaleFX as it loads. Read once here, so a change applies on the next start.
+     * HD graphics (game settings): the game is drawn at 3× inside the core, its art upscaled
+     * once as it loads, with ScaleFX (Pixel-art HD) or the AI model (AI HD). Read once here, so a
+     * change applies on the next start. AI HD falls back to ScaleFX when the GPU can't run it.
      */
     private fun applyHdSprites() {
         val key = gameKey()
-        val on = key.isNotEmpty() && hdGraphicsFile(File(Config.getConfigsDir(), key)).isFile
-        if (!on) {
+        val hd = if (key.isEmpty()) HdGraphics.Off else readHdGraphics(File(Config.getConfigsDir(), key))
+        if (hd == HdGraphics.Off) {
             Image.setHd(1, null)
             return
         }
+        val ai = if (hd == HdGraphics.Ai) AiUpscaler(applicationContext) else null
         val count = AtomicInteger()
         val totalMs = AtomicLong()
+        var aiMade = 0
         Image.setHd(SCALEFX_SCALE) { src, scale ->
             if (scale != SCALEFX_SCALE) return@setHd null
+            if (ai != null) {
+                val result = ai.upscale(src)
+                if (result != null) {
+                    // This picture still counts as pending until it is returned.
+                    val waiting = (Image.getHdPending() - 1).coerceAtLeast(0)
+                    if (result.madeNow) aiMade++
+                    aiArt.value = when {
+                        waiting == 0 -> AiArt.Idle
+                        result.madeNow || aiArt.value is AiArt.Making ->
+                            AiArt.Making(100 * aiMade / (aiMade + waiting))
+                        else -> aiArt.value
+                    }
+                    return@setHd result.bitmap
+                }
+                if (ai.unavailable && aiArt.value !is AiArt.Unavailable) aiArt.value = AiArt.Unavailable
+            }
             val start = SystemClock.elapsedRealtime()
             val out = scaleFxUpscale(src, alphaAware = true)
             val ms = SystemClock.elapsedRealtime() - start
@@ -127,7 +151,7 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
             }
             out
         }
-        Log.i(TAG, "HD sprites on (3×)")
+        Log.i(TAG, "HD sprites on (3×, $hd)")
     }
 
     /**

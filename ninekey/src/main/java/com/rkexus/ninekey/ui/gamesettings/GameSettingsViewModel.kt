@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rkexus.ninekey.bridge.Filter
 import com.rkexus.ninekey.bridge.GameSettings
+import com.rkexus.ninekey.bridge.HdGraphics
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.bridge.Preset
 import com.rkexus.ninekey.bridge.Scaling
@@ -52,8 +53,8 @@ class GameSettingsViewModel @AssistedInject constructor(
         viewModelScope.launch { bridge.changeSettings(key, showFrameRate = on) }
     }
 
-    fun setHdGraphics(on: Boolean) {
-        viewModelScope.launch { bridge.changeSettings(key, hdGraphics = on) }
+    fun setHdGraphics(hd: HdGraphics) {
+        viewModelScope.launch { bridge.changeSettings(key, hdGraphics = hd) }
     }
 
     /** Back to App settings' default preset. Vibration is not part of a preset and stays as it is. */

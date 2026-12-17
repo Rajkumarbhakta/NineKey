@@ -872,3 +872,72 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 - Not tried on the phone, so its real library wasn't touched.
 
 **Rajkumar:** "yes commit it". Committed as `9234c102` on `spike/bridge` (no push).
+
+## 2026-12-17 — Session 3 (cont.): AI upscaling spike
+
+**Rajkumar:** "as you say it rendering images, so can we use a image upscaling to improve the graphics of the games?" then "do the AI upscaling spike first".
+
+**Approach:** per-sprite AI at load time, through the existing HD-sprites hook (`Image.setHd`), cached on disk. No core change beyond the agreed HD hook. Branch `spike/ai-upscale` (from `spike/bridge` at `b492bd9c`), uncommitted.
+
+**Rajkumar's choices:** try both models and measure on the phone; save results on the phone; **bundled LiteRT runtime** (not Play services); upscale all art.
+
+### Desktop bake-off (Mac, Diamond Rush's own 863 pictures dumped at runtime)
+- Models: Real-ESRGAN `realesr-animevideov3` ("compact", 2.5 MB) and `RealESRGAN_x4plus_anime_6B` (18 MB), both BSD-3-Clause (Xintao Wang). 4× then reduced to NineKey's 3×.
+- Both give smoother, rounder outlines than ScaleFX. Anime 6B is the cleanest and sharpest; compact is softer, with a faint blue tint on white outlines. Both repaint detailed pixel art (a "painted" look), most on tiny sprites and busy tiles.
+
+### Built (spike)
+- `bridge/.../game/AiUpscaler.kt`: LiteRT CompiledModel (GPU, falls back to CPU, then to ScaleFX). 32×32 tiles with 4 px of context, alpha run through the model and thresholded, transparent pixels filled from neighbours first. Results saved as PNG in `cacheDir/hd-ai/<model>/<sha1 of pixels>.png`.
+- Turned on per game with a `ninekey-hd-ai` file ("compact" or "anime6b") next to `ninekey-hd` in the game's config folder. Also a `ninekey-hd-dump` switch that saves each picture and its ScaleFX copy.
+- Models converted with `litert-torch` (NHWC, fixed 32×32 input; output matches PyTorch to 1e-6) in `bridge/src/main/assets/ninekey-sr/` with the Real-ESRGAN licence.
+- `litert:2.3.0` + `litert-gpu:2.3.0` in the bridge.
+
+### Measured on the phone (SM-E066B, Dimensity 6300, GPU)
+- Compact: model loads in 2.3 s; ~12–14 ms per tile; Diamond Rush's ~700 pictures in 26.5 s of background work on first start (plain art shows until each copy is ready). Second start: everything from the cache, model not loaded. Cache 4.7 MB.
+- Anime 6B: loads in 2.4 s; ~80 ms per tile; only 341 pictures after 80 s (whole game ≈ 3 min on first start).
+- APK: +20.5 MB of models, +~9 MB of LiteRT native code per ABI.
+- Look in game: compact is softer than ScaleFX; anime 6B is sharper but painterly. Tile edges show faint seams on walls, as each tile is upscaled on its own.
+- Phone and emulator left clean: switches and AI caches removed.
+
+**Open for Rajkumar:** whether the look is worth it, which model, and whether to keep going (seams, size, a setting).
+
+### AI HD as an optional style
+**Rajkumar:** "continue with compact as an optional AI style". His choices:
+- A choice page.
+- The name "AI HD".
+- A small progress chip in game.
+- When the GPU can't run the model: "show an error and fallback to scalefx".
+
+**Built (on `spike/ai-upscale`, uncommitted):**
+- **Game settings:** "HD graphics" now opens a choice page:
+  - Off ("The game’s own art");
+  - Pixel-art HD (ScaleFX, "Smoother edges, keeping the game’s own colours");
+  - AI HD ("Smooth, redrawn art. The first start takes a little longer");
+  - footnote: "Changes apply the next time the game starts."
+  The row shows the choice.
+- **Bridge:**
+  - `HdGraphics` enum (`Off`, `PixelArt`, `Ai`) replaces the Boolean in `GameSettings` / `changeSettings`. It is still stored as the game's `ninekey-hd` file: empty means Pixel-art HD (so older switches carry over), "ai" means AI HD.
+  - `GameSession.aiArt` gives `Idle`, `Making(percent)` or `Unavailable`.
+- **Core (HD hook only):** `Image.getHdPending()` counts pictures still waiting, for the percentage.
+- **AiUpscaler:**
+  - compact model only (`assets/ai-hd/ai_hd_v1.tflite`, 2.5 MB), GPU only; anime 6B, the CPU fallback and the dump code are gone;
+  - small solid pictures (tiles, up to 64 px) wrap their edges around, so repeated tiles meet without a seam;
+  - saved copies go in `cache/ai-hd/v1/`.
+- **Game overlay:**
+  - "AI art 40%" chip (wavy circle) in the portrait strip, beside the pause button in landscape, shown only while the model is working;
+  - if the GPU can't run it, a snackbar says "AI HD can’t run on this phone’s graphics chip, so this game uses Pixel-art HD" (once per start), and the game uses ScaleFX.
+- **Licences:** Real-ESRGAN (BSD 3-Clause, text bundled) and LiteRT (with Google's Apache-2.0 libraries).
+
+**Checked:**
+- **On the phone (Diamond Rush):**
+  - picked AI HD in the sheet; the file reads "ai";
+  - first start: chip showed (e.g. 64% on the loading screen), ~700 pictures in 30 s, chip gone once done;
+  - second start: no chip, all from saved copies;
+  - Pixel-art HD and Off still work;
+  - left on Off with the AI cache deleted.
+- **Seams:** better where the same tile repeats; still visible where different tiles meet.
+- **Emulator, with a temporary build that couldn't load the model:** the snackbar showed and the art used ScaleFX. The real build was put back and the setting removed.
+
+**Not checked:**
+- the chip in landscape;
+- a real phone whose GPU fails;
+- how much space the cache takes over many games (the system can clear it; nothing else cleans it).

@@ -58,8 +58,8 @@ data class GameSettings(
     val vibration: Boolean,
     /** The core's frame counter (frames drawn each second) in the game's top-left corner. */
     val showFrameRate: Boolean = false,
-    /** HD graphics: the game's art upscaled once with ScaleFX and drawn at 3×. Takes effect when the game next starts. */
-    val hdGraphics: Boolean = false,
+    /** HD graphics: how the game's art is redrawn at 3× as it loads. Takes effect when the game next starts. */
+    val hdGraphics: HdGraphics = HdGraphics.Off,
     /** The whole-number scale used on this phone, e.g. 4. */
     val wholeScale: Int,
     /** How many times bigger the game's screen is when fitted to this phone's screen, e.g. 4.5. */

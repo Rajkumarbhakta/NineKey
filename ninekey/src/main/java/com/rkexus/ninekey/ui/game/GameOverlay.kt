@@ -36,11 +36,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -76,6 +78,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.bridge.Filter
 import com.rkexus.ninekey.bridge.KeypadOrientation
 import com.rkexus.ninekey.bridge.KeysShown
+import com.rkexus.ninekey.bridge.game.AiArt
 import com.rkexus.ninekey.bridge.game.GameSession
 import com.rkexus.ninekey.bridge.game.PORTRAIT_MENU_STRIP_DP
 import com.rkexus.ninekey.ui.components.GameArt
@@ -120,6 +123,7 @@ fun GameOverlay(
     val paused by session.paused.collectAsStateWithLifecycle()
     val editingKeypad by session.editingKeypad.collectAsStateWithLifecycle()
     val keypadUsable by session.keypadUsable.collectAsStateWithLifecycle()
+    val aiArt by session.aiArt.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -150,20 +154,25 @@ fun GameOverlay(
         }
 
         if (started && !paused && !editingKeypad) {
+            val making = aiArt as? AiArt.Making
             if (landscape) {
                 // Design 13: the round pause button in the corner, beside the game.
-                MenuButton(
-                    compact = true,
-                    onClick = session::pause,
-                    modifier = Modifier
+                Row(
+                    Modifier
                         .align(Alignment.TopEnd)
                         .windowInsetsPadding(safe.only(WindowInsetsSides.Top + WindowInsetsSides.End))
                         .padding(top = 12.dp, end = 12.dp),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (making != null) AiArtChip(making.percent)
+                    MenuButton(compact = true, onClick = session::pause)
+                }
             } else {
                 // Design 10: in the strip the bridge keeps above the game, so nothing covers it.
                 TopStrip(
                     title = session.title,
+                    aiArtPercent = making?.percent,
                     onScreenshot = screenshot,
                     onMenu = session::pause,
                     modifier = Modifier
@@ -244,6 +253,19 @@ fun GameOverlay(
         )
     }
 
+    // AI HD was chosen but this phone's GPU can't run it: say so once the game shows.
+    var aiErrorShown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(started, aiArt) {
+        if (started && aiArt == AiArt.Unavailable && !aiErrorShown) {
+            aiErrorShown = true
+            snackbar.showSnackbar(
+                "AI HD can’t run on this phone’s graphics chip, so this game uses Pixel-art HD",
+                withDismissAction = true,
+                duration = SnackbarDuration.Long,
+            )
+        }
+    }
+
     if (showSettings) {
         GameSettingsSheet(key = session.key, title = session.title, onDismiss = { showSettings = false })
     }
@@ -254,7 +276,13 @@ fun GameOverlay(
  * (design 10, with the buttons' space above and below cut to keep the game clear of the keypad).
  */
 @Composable
-private fun TopStrip(title: String, onScreenshot: () -> Unit, onMenu: () -> Unit, modifier: Modifier = Modifier) {
+private fun TopStrip(
+    title: String,
+    aiArtPercent: Int?,
+    onScreenshot: () -> Unit,
+    onMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
         modifier
             .fillMaxWidth()
@@ -271,6 +299,7 @@ private fun TopStrip(title: String, onScreenshot: () -> Unit, onMenu: () -> Unit
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (aiArtPercent != null) AiArtChip(aiArtPercent)
         Surface(
             onClick = onScreenshot,
             shape = CircleShape,
@@ -285,6 +314,36 @@ private fun TopStrip(title: String, onScreenshot: () -> Unit, onMenu: () -> Unit
             }
         }
         MenuButton(compact = false, onClick = onMenu)
+    }
+}
+
+/**
+ * AI HD at work: the game's art is being redrawn ([percent] of what it has loaded so far). Shown
+ * on a game's first start with AI HD; the art sharpens as it's ready.
+ */
+@Composable
+private fun AiArtChip(percent: Int, modifier: Modifier = Modifier) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = modifier
+            .height(MENU_BUTTON_HEIGHT_DP.dp)
+            .semantics { contentDescription = "Making AI art, $percent percent" },
+    ) {
+        Row(
+            Modifier.padding(start = 8.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CircularWavyProgressIndicator(
+                progress = { percent / 100f },
+                modifier = Modifier.size(20.dp),
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.24f),
+            )
+            Text("AI art $percent%", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp), maxLines = 1)
+        }
     }
 }
 

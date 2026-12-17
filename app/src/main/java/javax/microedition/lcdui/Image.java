@@ -40,6 +40,12 @@ public class Image {
 	private static int hdScale = 1;
 	private static HdUpscaler hdUpscaler;
 	private static ExecutorService hdExecutor;
+	private static final java.util.concurrent.atomic.AtomicInteger hdPending = new java.util.concurrent.atomic.AtomicInteger();
+
+	/** NineKey: pieces of artwork whose upscaled copy isn't made yet (queued or in progress). */
+	public static int getHdPending() {
+		return hdPending.get();
+	}
 
 	/** NineKey: makes the upscaled copy of a piece of artwork. Called on a background thread. */
 	public interface HdUpscaler {
@@ -114,6 +120,7 @@ public class Image {
 		HdUpscaler upscaler = hdUpscaler;
 		int scale = hdScale;
 		if (scale > 1 && upscaler != null && pixelScale == 1) {
+			hdPending.incrementAndGet();
 			hdExecutor.execute(() -> {
 				try {
 					Bitmap hd = upscaler.upscale(bitmap, scale);
@@ -123,6 +130,8 @@ public class Image {
 					}
 				} catch (Throwable e) {
 					android.util.Log.w("NineKeyHd", "upscale failed", e);
+				} finally {
+					hdPending.decrementAndGet();
 				}
 			});
 		}
