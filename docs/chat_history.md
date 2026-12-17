@@ -941,3 +941,5 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 - the chip in landscape;
 - a real phone whose GPU fails;
 - how much space the cache takes over many games (the system can clear it; nothing else cleans it).
+
+**Rajkumar:** "yes commit it". Committed as `3568f706` on `spike/ai-upscale` (no push).
