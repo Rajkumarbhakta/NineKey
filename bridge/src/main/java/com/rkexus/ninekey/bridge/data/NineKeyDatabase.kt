@@ -8,7 +8,7 @@ import androidx.sqlite.execSQL
 
 @Database(
     entities = [GameMeta::class, KeypadLayoutRow::class, GameFile::class, AppSettingsRow::class],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 internal abstract class NineKeyDatabase : RoomDatabase() {
@@ -71,5 +71,13 @@ internal val MIGRATION_5_6 = object : Migration(5, 6) {
 internal val MIGRATION_6_7 = object : Migration(6, 7) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE app_settings ADD COLUMN `libraryView` TEXT NOT NULL DEFAULT 'Grid'")
+    }
+}
+
+/** v8: high-contrast keypad and keypad text size (app settings). */
+internal val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE app_settings ADD COLUMN `highContrastKeypad` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE app_settings ADD COLUMN `keypadTextSize` TEXT NOT NULL DEFAULT 'Default'")
     }
 }

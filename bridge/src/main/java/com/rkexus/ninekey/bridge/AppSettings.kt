@@ -18,6 +18,17 @@ enum class LibraryView {
     List,
 }
 
+/** Size of the labels on NineKey's keypad, whatever the phone's font size. */
+enum class KeypadTextSize(val scale: Float) {
+    Default(1f),
+
+    /** 25 % bigger; the letters under the numbers are hidden so the number fits. */
+    Large(1.25f),
+
+    /** 50 % bigger; letters hidden too. */
+    Largest(1.5f),
+}
+
 /**
  * App-wide settings (App settings screen). [defaultPreset] and [haptics] are the defaults for
  * every game whose own settings haven't been changed by hand; a game's own choice always wins.
@@ -30,4 +41,7 @@ data class AppSettings(
     /** Short buzz on key press. */
     val haptics: Boolean = true,
     val libraryView: LibraryView = LibraryView.Grid,
+    /** Black keys with white outlines and labels, always fully opaque. */
+    val highContrastKeypad: Boolean = false,
+    val keypadTextSize: KeypadTextSize = KeypadTextSize.Default,
 )

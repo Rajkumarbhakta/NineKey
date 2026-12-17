@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -383,6 +384,8 @@ private fun PresetGroup(selected: Preset, onSelect: (Preset) -> Unit) {
                         fontWeight = if (checked) FontWeight.Bold else FontWeight.Medium,
                     ),
                     maxLines = 1,
+                    // Large font sizes: shrink to fit rather than cut "Original" off.
+                    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = MaterialTheme.typography.labelMedium.fontSize),
                 )
             }
         }

@@ -569,3 +569,36 @@ Small test games were built for this: Orbit Test (uses a 3D class the core doesn
 - Favourites shows Diamond Rush as a row; the choice stays after a restart.
 - Tapping a row opens Game details; Search results look as before.
 - Left on Grid, as before.
+
+## 2026-12-17 — Session 2 (cont.): Accessibility pass
+
+**Asked:** "sure" after the grid/list commit (`dcc48221`), then chose the Accessibility pass from the plan's MVP list: contrast 4.5:1, touch targets 48dp, TalkBack labels, a high-contrast keypad and scalable keypad text.
+
+**Rajkumar decided**
+- Both keypad options live in **App settings > Controls**, one choice for every game.
+- **High-contrast keypad:** solid black keys, 2dp white outline, bold white labels; the OK key stays Backlight green with Ink text; always fully opaque whatever the key opacity.
+- **Keypad text size:** Default / Large / Largest (100 / 125 / 150 %). At Large and Largest the letters under the numbers are hidden. The keypad no longer follows the phone's font size.
+
+**Decided by me (tell me if you want otherwise)**
+- Pressed high-contrast keys turn white with black labels; the D-pad disc is black.
+- The arrows on the D-pad grow with the keypad text size.
+- In the keypad editor, TalkBack can select a key and move it with "Move left / right / up / down" actions (8dp a step, like the snap grid).
+- Short one-line labels (preset buttons, editor button groups, game details tiles) shrink to fit at large phone font sizes instead of being cut off.
+
+### Built
+- **Bridge:** `KeypadTextSize` and `highContrastKeypad` in `AppSettings`; two `app_settings` columns, DB version 8 with migration; `changeAppSettings(highContrastKeypad = …, keypadTextSize = …)`.
+- **App:** `ui/keypad/KeypadStyle.kt` (`LocalKeypadStyle`, provided by `NineKeyTheme(settings)`, so the game and the editor both get it); `KeyFaces` draw both styles, with text sizes that ignore the phone's font size; Settings > Controls has the "High-contrast keypad" switch and the "Keypad text size" choice; new Contrast and TextSize icons.
+- **TalkBack fixes:** the Import button had no spoken name (the extended FAB hides its text); the empty search field had none; keypad keys no longer say their label twice; editor keys can be selected and moved.
+
+### Checked (phone R9ZY30X6A8H)
+- DB upgrade 7→8 without errors.
+- Every clickable item on Library (grid and list), Favourites, Search, Settings, Game details, Game settings, Keypad editor and the game screen has a spoken name and a target of at least 48dp, except the keys in the editor's small preview (TalkBack can reach them now).
+- Contrast: every text colour pair passes 4.5:1 (lowest: muted text on the brightest surface, 5.0:1).
+- High contrast at Largest in Diamond Rush: black keys, white outlines, numbers only, green OK.
+- Phone font size at 150 %: the keypad keeps its designed size with letters fitting; "Custom", "Smooth", "Original" and "Number pad" now fit. Font size put back to 100 %, high contrast off.
+- Not tested with TalkBack actually switched on.
+
+### Open question
+- The Outline colour (#4E6B5C) is 2.4:1 on cards, below the 3:1 that controls need. It's the ring of a switch that's off. The design sets this colour, so it's Rajkumar's call.
+
+**Rajkumar:** "it looks good", so it's committed. The Outline colour wasn't answered, so it stays as the design has it for now.

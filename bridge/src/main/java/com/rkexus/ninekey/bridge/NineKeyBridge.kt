@@ -84,6 +84,8 @@ interface NineKeyBridge {
         defaultPreset: Preset? = null,
         haptics: Boolean? = null,
         libraryView: LibraryView? = null,
+        highContrastKeypad: Boolean? = null,
+        keypadTextSize: KeypadTextSize? = null,
     )
 
     /**

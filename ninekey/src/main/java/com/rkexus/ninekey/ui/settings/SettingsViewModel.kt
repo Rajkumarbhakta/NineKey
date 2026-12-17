@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rkexus.ninekey.bridge.AppSettings
 import com.rkexus.ninekey.bridge.AppTheme
+import com.rkexus.ninekey.bridge.KeypadTextSize
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.bridge.Preset
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -28,6 +29,10 @@ class SettingsViewModel @Inject constructor(private val bridge: NineKeyBridge) :
     fun setDefaultPreset(preset: Preset) = change { bridge.changeAppSettings(defaultPreset = preset) }
 
     fun setHaptics(on: Boolean) = change { bridge.changeAppSettings(haptics = on) }
+
+    fun setHighContrastKeypad(on: Boolean) = change { bridge.changeAppSettings(highContrastKeypad = on) }
+
+    fun setKeypadTextSize(size: KeypadTextSize) = change { bridge.changeAppSettings(keypadTextSize = size) }
 
     private fun change(block: suspend () -> Unit) {
         viewModelScope.launch { block() }

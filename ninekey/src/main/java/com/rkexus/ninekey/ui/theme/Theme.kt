@@ -5,10 +5,13 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.rkexus.ninekey.bridge.AppSettings
 import com.rkexus.ninekey.bridge.AppTheme
+import com.rkexus.ninekey.ui.keypad.LocalKeypadStyle
+import com.rkexus.ninekey.ui.keypad.keypadStyle
 
 /**
  * NineKey theme: dark only (with a pure-black option), Material 3 Expressive with spring motion.
@@ -45,7 +48,9 @@ fun NineKeyTheme(
 /** NineKey's theme as App settings ask for it. */
 @Composable
 fun NineKeyTheme(settings: AppSettings, content: @Composable () -> Unit) =
-    NineKeyTheme(dynamicColor = settings.dynamicColor, black = settings.theme == AppTheme.Black, content = content)
+    NineKeyTheme(dynamicColor = settings.dynamicColor, black = settings.theme == AppTheme.Black) {
+        CompositionLocalProvider(LocalKeypadStyle provides settings.keypadStyle(), content = content)
+    }
 
 /** Wallpaper colours need Android 12. */
 val supportsDynamicColor: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S

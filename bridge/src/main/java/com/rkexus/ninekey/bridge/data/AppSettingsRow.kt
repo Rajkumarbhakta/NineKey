@@ -8,6 +8,7 @@ import androidx.room.Query
 import androidx.room.Upsert
 import com.rkexus.ninekey.bridge.AppSettings
 import com.rkexus.ninekey.bridge.AppTheme
+import com.rkexus.ninekey.bridge.KeypadTextSize
 import com.rkexus.ninekey.bridge.LibraryView
 import com.rkexus.ninekey.bridge.Preset
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +22,8 @@ internal data class AppSettingsRow(
     val defaultPreset: String,
     val haptics: Boolean,
     @ColumnInfo(defaultValue = "Grid") val libraryView: String = LibraryView.Grid.name,
+    @ColumnInfo(defaultValue = "0") val highContrastKeypad: Boolean = false,
+    @ColumnInfo(defaultValue = "Default") val keypadTextSize: String = KeypadTextSize.Default.name,
 ) {
     fun toModel(): AppSettings {
         val defaults = AppSettings()
@@ -31,6 +34,8 @@ internal data class AppSettingsRow(
                 ?: defaults.defaultPreset,
             haptics = haptics,
             libraryView = LibraryView.entries.firstOrNull { it.name == libraryView } ?: defaults.libraryView,
+            highContrastKeypad = highContrastKeypad,
+            keypadTextSize = KeypadTextSize.entries.firstOrNull { it.name == keypadTextSize } ?: defaults.keypadTextSize,
         )
     }
 
@@ -43,6 +48,8 @@ internal data class AppSettingsRow(
             defaultPreset = settings.defaultPreset.name,
             haptics = settings.haptics,
             libraryView = settings.libraryView.name,
+            highContrastKeypad = settings.highContrastKeypad,
+            keypadTextSize = settings.keypadTextSize.name,
         )
     }
 }

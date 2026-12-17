@@ -76,9 +76,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.rkexus.ninekey.bridge.KeyPlacement
@@ -271,7 +277,12 @@ private fun OrientationTabs(selected: KeypadOrientation, onSelect: (KeypadOrient
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(o.name, style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
+                Text(
+                    o.name,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.sp),
+                )
             }
         }
     }
@@ -304,7 +315,12 @@ fun KeysShownGroup(selected: KeysShown, onSelect: (KeysShown) -> Unit, modifier:
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 modifier = Modifier.weight(1f).height(40.dp).semantics { role = Role.RadioButton },
             ) {
-                Text(choice.label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
+                Text(
+                    choice.label,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.sp),
+                )
             }
         }
     }
@@ -437,7 +453,25 @@ private fun EditorScreen(
             Box(
                 Modifier
                     .offset((left * k).dp, (top * k).dp)
-                    .semantics { contentDescription = placement.key.displayName + if (placement.hidden) ", hidden" else "" }
+                    .clearAndSetSemantics {
+                        contentDescription = placement.key.displayName + if (placement.hidden) ", hidden" else ""
+                        this.selected = isSelected
+                        // TalkBack: double tap selects; actions move the key one 8dp step.
+                        onClick(label = "Select") { onSelect(placement.key); true }
+                        fun nudge(dx: Float, dy: Float): Boolean {
+                            onSelect(current.key)
+                            onDragStart()
+                            val (l, t) = current.topLeftIn(screenW, screenH)
+                            onMove(current.key, l + current.widthDp / 2 + dx, t + current.heightDp / 2 + dy)
+                            return true
+                        }
+                        customActions = listOf(
+                            CustomAccessibilityAction("Move left") { nudge(-NUDGE_DP, 0f) },
+                            CustomAccessibilityAction("Move right") { nudge(NUDGE_DP, 0f) },
+                            CustomAccessibilityAction("Move up") { nudge(0f, -NUDGE_DP) },
+                            CustomAccessibilityAction("Move down") { nudge(0f, NUDGE_DP) },
+                        )
+                    }
                     .pointerInput(placement.key) { detectTapGestures { onSelect(placement.key) } }
                     .pointerInput(placement.key, k) {
                         var cx = 0f
@@ -461,7 +495,7 @@ private fun EditorScreen(
                     },
             ) {
                 // A hidden key stays here, faint, so it can be selected and shown again.
-                KeyFace(placement.key, placement.scale * k, emptySet(), Modifier.alpha(if (placement.hidden) 0.2f else placement.opacity))
+                KeyFace(placement.key, placement.scale * k, emptySet(), Modifier.alpha(if (placement.hidden) 0.2f else LocalKeypadStyle.current.opacity(placement.opacity)))
                 if (isSelected) {
                     SelectionMarks(placement.widthDp * k, placement.heightDp * k)
                 } else if (placement.hidden) {
@@ -598,3 +632,6 @@ private fun ToolToggle(icon: ImageVector, label: String, checked: Boolean, onChe
         Icon(icon, contentDescription = label)
     }
 }
+
+/** One TalkBack "Move" step, the same as the snap grid. */
+private const val NUDGE_DP = 8f

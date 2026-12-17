@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.BuildConfig
 import com.rkexus.ninekey.bridge.AppSettings
 import com.rkexus.ninekey.bridge.AppTheme
+import com.rkexus.ninekey.bridge.KeypadTextSize
 import com.rkexus.ninekey.bridge.Preset
 import com.rkexus.ninekey.ui.components.NineKeyLargeTopAppBar
 import com.rkexus.ninekey.ui.components.NineKeySnackbarHost
@@ -72,6 +73,7 @@ fun SettingsScreen(onOpenLicences: () -> Unit, viewModel: SettingsViewModel = hi
             onOpenDialog = { dialog = it },
             onDynamicColor = viewModel::setDynamicColor,
             onHaptics = viewModel::setHaptics,
+            onHighContrastKeypad = viewModel::setHighContrastKeypad,
             onOpenLicences = onOpenLicences,
         )
     }
@@ -109,12 +111,28 @@ fun SettingsScreen(onOpenLicences: () -> Unit, viewModel: SettingsViewModel = hi
             onSelect = viewModel::setDefaultPreset,
             onDismiss = { dialog = null },
         )
+        SettingsDialog.KeypadTextSize -> ChoiceDialog(
+            title = "Keypad text size",
+            note = "For the labels on NineKey’s on-screen keypad in every game.",
+            choices = KeypadTextSize.entries,
+            selected = current.keypadTextSize,
+            label = ::keypadTextSizeName,
+            description = {
+                when (it) {
+                    KeypadTextSize.Default -> "As designed, with the letters under the numbers"
+                    KeypadTextSize.Large -> "25 % bigger; letters under the numbers hidden"
+                    KeypadTextSize.Largest -> "50 % bigger; letters under the numbers hidden"
+                }
+            },
+            onSelect = viewModel::setKeypadTextSize,
+            onDismiss = { dialog = null },
+        )
         SettingsDialog.About -> AboutDialog(onDismiss = { dialog = null })
         null -> Unit
     }
 }
 
-private enum class SettingsDialog { Theme, DefaultPreset, About }
+private enum class SettingsDialog { Theme, DefaultPreset, KeypadTextSize, About }
 
 @Composable
 private fun SettingsContent(
@@ -123,6 +141,7 @@ private fun SettingsContent(
     onOpenDialog: (SettingsDialog) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onHaptics: (Boolean) -> Unit,
+    onHighContrastKeypad: (Boolean) -> Unit,
     onOpenLicences: () -> Unit,
 ) {
     Column(
@@ -153,6 +172,19 @@ private fun SettingsContent(
         }
         Group("Controls") {
             SwitchRow(NineKeyIcons.Vibration, "Haptic feedback", "On key press", checked = settings.haptics, onCheckedChange = onHaptics)
+            SwitchRow(
+                NineKeyIcons.Contrast,
+                "High-contrast keypad",
+                "Black keys with white outlines, always solid",
+                checked = settings.highContrastKeypad,
+                onCheckedChange = onHighContrastKeypad,
+            )
+            SettingRow(
+                NineKeyIcons.TextSize,
+                "Keypad text size",
+                keypadTextSizeName(settings.keypadTextSize),
+                onClick = { onOpenDialog(SettingsDialog.KeypadTextSize) },
+            )
             SettingRow(NineKeyIcons.Gamepad, "Game controller", "Coming soon", enabled = false)
         }
         Group("Storage") {
@@ -169,6 +201,12 @@ private fun SettingsContent(
             SettingRow(NineKeyIcons.File, "Open-source licences", "Apache 2.0 and others", onClick = onOpenLicences)
         }
     }
+}
+
+private fun keypadTextSizeName(size: KeypadTextSize) = when (size) {
+    KeypadTextSize.Default -> "Default"
+    KeypadTextSize.Large -> "Large"
+    KeypadTextSize.Largest -> "Largest"
 }
 
 private fun themeName(theme: AppTheme) = when (theme) {

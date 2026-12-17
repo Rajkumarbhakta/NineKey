@@ -86,6 +86,9 @@ object NineKeyIcons {
         roundRect(3f, 4.5f, 3f, 3f, 1f), roundRect(3f, 10.5f, 3f, 3f, 1f), roundRect(3f, 16.5f, 3f, 3f, 1f),
         "M10 6h11M10 12h11M10 18h11",
     )
+    /** High-contrast keypad: a key with a bold outline (Opacity already uses the half circle). */
+    val Contrast = icon("Contrast", roundRect(3f, 3f, 18f, 18f, 5f), roundRect(8f, 8f, 8f, 8f, 2f), filled = setOf(1))
+    val TextSize = icon("TextSize", "M3 19l5-13 5 13M4.9 14h6.2", "M14 19l3.5-8 3.5 8M15.3 16h4.4")
     val Code = icon("Code", "M8 8l-4 4 4 4M16 8l4 4-4 4")
     val AlertCircle = icon("AlertCircle", circle(12f, 12f, 9f), "M12 7v6M12 16.5v.5")
 }

@@ -21,6 +21,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.border
 import com.rkexus.ninekey.bridge.GameKey
 import com.rkexus.ninekey.bridge.KeypadKey
 
@@ -51,56 +57,101 @@ fun KeyFace(key: KeypadKey, scale: Float, pressed: Set<GameKey>, modifier: Modif
     }
 }
 
+/** A key's fill and label colour; high contrast is black on white outline, white when pressed. */
+private data class KeyColors(val fill: Color, val content: Color, val subtle: Color, val outline: Color?)
+
 @Composable
-private fun keyColor(pressed: Boolean): Color {
-    val color by animateColorAsState(
-        if (pressed) MaterialTheme.colorScheme.surfaceBright else MaterialTheme.colorScheme.surfaceContainerHigh,
+private fun keyColors(pressed: Boolean): KeyColors {
+    val highContrast = LocalKeypadStyle.current.highContrast
+    val scheme = MaterialTheme.colorScheme
+    val fill by animateColorAsState(
+        when {
+            highContrast -> if (pressed) Color.White else Color.Black
+            pressed -> scheme.surfaceBright
+            else -> scheme.surfaceContainerHigh
+        },
         MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "key",
     )
-    return color
+    return if (highContrast) {
+        val content = if (pressed) Color.Black else Color.White
+        KeyColors(fill, content, content, Color.White)
+    } else {
+        KeyColors(fill, scheme.onSurface, scheme.onSurfaceVariant, null)
+    }
+}
+
+/** The key's background, with the high-contrast outline when there is one. */
+private fun Modifier.keyBackground(colors: KeyColors, shape: Shape): Modifier =
+    background(colors.fill, shape).then(if (colors.outline != null) Modifier.border(2.dp, colors.outline, shape) else Modifier)
+
+/**
+ * Label size in sp that ignores the phone's font size (the keys don't grow with it) and
+ * follows the keypad text size setting instead.
+ */
+@Composable
+private fun keySp(size: Float): TextUnit {
+    val density = LocalDensity.current
+    return (size * LocalKeypadStyle.current.textScale / density.fontScale).sp
 }
 
 /** Design 10: 52×40, corner 14, number 600 17sp with its letters 500 10sp underneath. */
 @Composable
 private fun NumberKeyFace(label: String, letters: String?, pressed: Boolean) {
+    val colors = keyColors(pressed)
+    val style = LocalKeypadStyle.current
+    val shape = RoundedCornerShape(14.dp)
     Box(
         Modifier
             .requiredSize(52.dp, 40.dp)
-            .background(keyColor(pressed), RoundedCornerShape(14.dp)),
+            .keyBackground(colors, shape),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 label,
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold),
+                color = colors.content,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = keySp(17f),
+                    lineHeight = keySp(18f),
+                    fontWeight = if (style.highContrast) FontWeight.Bold else FontWeight.SemiBold,
+                ),
             )
-            if (letters != null) {
+            if (letters != null && style.showLetters) {
                 Text(
                     letters,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium),
+                    color = colors.subtle,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = keySp(10f),
+                        lineHeight = keySp(11f),
+                        fontWeight = if (style.highContrast) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
                 )
             }
         }
     }
 }
 
-/** Design 10: pill 40 high, 600 14sp. */
+/** Design 10: pill 40 high, 600 14sp. Long labels shrink to fit at the bigger text sizes. */
 @Composable
 private fun SoftKeyFace(label: String, pressed: Boolean) {
+    val colors = keyColors(pressed)
+    val target = keySp(14f)
     Box(
         Modifier
             .requiredSize(104.dp, 40.dp)
-            .background(keyColor(pressed), CircleShape),
+            .keyBackground(colors, CircleShape)
+            .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
-            color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+            color = colors.content,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (LocalKeypadStyle.current.highContrast) FontWeight.Bold else FontWeight.SemiBold,
+            ),
             maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = (10f / LocalDensity.current.fontScale).sp, maxFontSize = target),
         )
     }
 }
@@ -108,10 +159,11 @@ private fun SoftKeyFace(label: String, pressed: Boolean) {
 /** Design 10: 156 disc, four 52 arrow keys (corner 16) and the round OK key in the middle. */
 @Composable
 private fun DPadFace(pressed: Set<GameKey>) {
+    val highContrast = LocalKeypadStyle.current.highContrast
     Box(
         Modifier
             .requiredSize(156.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainer, CircleShape),
+            .background(if (highContrast) Color.Black else MaterialTheme.colorScheme.surfaceContainer, CircleShape),
     ) {
         Arrow(GameKey.Up in pressed, 0f, Modifier.align(Alignment.TopCenter))
         Arrow(GameKey.Down in pressed, 180f, Modifier.align(Alignment.BottomCenter))
@@ -132,7 +184,8 @@ private fun DPadFace(pressed: Set<GameKey>) {
             Text(
                 "OK",
                 color = MaterialTheme.colorScheme.onPrimary,
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = keySp(13f), fontWeight = FontWeight.Bold),
+                maxLines = 1,
             )
         }
     }
@@ -141,14 +194,17 @@ private fun DPadFace(pressed: Set<GameKey>) {
 /** An arrow key; [rotation] 0 points up. */
 @Composable
 private fun Arrow(pressed: Boolean, rotation: Float, modifier: Modifier) {
-    val tint = if (pressed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val colors = keyColors(pressed)
+    val tint = if (pressed && !LocalKeypadStyle.current.highContrast) MaterialTheme.colorScheme.primary else colors.content
+    // The arrow grows with the text size, like a label.
+    val arrow = 12.dp * LocalKeypadStyle.current.textScale
     Box(
         modifier
             .requiredSize(52.dp)
-            .background(keyColor(pressed), RoundedCornerShape(16.dp)),
+            .keyBackground(colors, RoundedCornerShape(16.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(12.dp).graphicsLayer { rotationZ = rotation }) {
+        Canvas(Modifier.size(arrow).graphicsLayer { rotationZ = rotation }) {
             // A small filled triangle, as in the design.
             val path = Path().apply {
                 moveTo(size.width / 2, size.height * 0.15f)

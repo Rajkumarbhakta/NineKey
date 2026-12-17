@@ -368,6 +368,8 @@ internal class CoreBridge @Inject constructor(
         defaultPreset: Preset?,
         haptics: Boolean?,
         libraryView: LibraryView?,
+        highContrastKeypad: Boolean?,
+        keypadTextSize: KeypadTextSize?,
     ) {
         require(defaultPreset != Preset.Custom) { "Custom is not a preset" }
         val current = withContext(Dispatchers.IO) { currentAppSettings() }
@@ -379,6 +381,8 @@ internal class CoreBridge @Inject constructor(
                     defaultPreset = defaultPreset ?: current.defaultPreset,
                     haptics = haptics ?: current.haptics,
                     libraryView = libraryView ?: current.libraryView,
+                    highContrastKeypad = highContrastKeypad ?: current.highContrastKeypad,
+                    keypadTextSize = keypadTextSize ?: current.keypadTextSize,
                 ),
             ),
         )

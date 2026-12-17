@@ -17,7 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.rkexus.ninekey.bridge.GameKey
 import com.rkexus.ninekey.bridge.KeyPlacement
@@ -40,6 +40,7 @@ fun Keypad(
 ) {
     val press by rememberUpdatedState(onPress)
     val release by rememberUpdatedState(onRelease)
+    val style = LocalKeypadStyle.current
     BoxWithConstraints(modifier) {
         val areaW = maxWidth.value
         val areaH = maxHeight.value
@@ -53,8 +54,9 @@ fun Keypad(
                 pressed = pressed,
                 modifier = Modifier
                     .offset(left.dp, top.dp)
-                    .alpha(placement.opacity)
-                    .semantics { contentDescription = key.label }
+                    .alpha(style.opacity(placement.opacity))
+                    // The key's name only, not its label text again.
+                    .clearAndSetSemantics { contentDescription = key.label }
                     .pointerInput(key) {
                         val update: (Set<GameKey>) -> Unit = { now ->
                             (pressed - now).forEach(release)

@@ -104,7 +104,8 @@ fun LibraryScreen(
             if (state is LibraryUiState.Content) {
                 ExtendedFloatingActionButton(
                     onClick = import.importFiles,
-                    icon = { Icon(NineKeyIcons.Plus, contentDescription = null) },
+                    // The extended FAB hides its text from TalkBack; the icon carries the label.
+                    icon = { Icon(NineKeyIcons.Plus, contentDescription = "Import games") },
                     text = { Text("Import", style = MaterialTheme.typography.labelLarge) },
                     shape = MaterialTheme.shapes.large,
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
