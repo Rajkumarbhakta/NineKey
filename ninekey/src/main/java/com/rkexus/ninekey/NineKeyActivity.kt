@@ -10,6 +10,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.core.content.IntentCompat
@@ -20,11 +29,14 @@ import com.rkexus.ninekey.bridge.GameFailure
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.ui.NineKeyApp
 import com.rkexus.ninekey.ui.components.AppActions
+import com.rkexus.ninekey.ui.splash.SplashScreen
 import com.rkexus.ninekey.ui.theme.NineKeyTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The single NineKey activity. A FragmentActivity (AppCompat) because the core's game list
@@ -67,10 +79,26 @@ class NineKeyActivity : AppCompatActivity() {
             gameShortcutIntent = ::shortcutIntent,
         )
         setContent {
-            val settings by bridge.appSettings.collectAsStateWithLifecycle(AppSettings())
+            val settings by bridge.appSettings.collectAsStateWithLifecycle(null)
             val failure by gameFailure.collectAsStateWithLifecycle()
-            NineKeyTheme(settings) {
-                NineKeyApp(appActions, snackbar, failure, onGameFailureShown = { gameFailure.value = null })
+            // Splash (design 01) only when the app starts from scratch, and only until the
+            // theme and the game list have loaded, so it never slows NineKey down.
+            var splash by remember { mutableStateOf(!splashShown) }
+            if (splash) LaunchedEffect(Unit) {
+                withTimeoutOrNull(SPLASH_MAX_MS) {
+                    bridge.appSettings.first()
+                    bridge.games.first()
+                }
+                splashShown = true
+                splash = false
+            }
+            NineKeyTheme(settings ?: AppSettings()) {
+                Box {
+                    NineKeyApp(appActions, snackbar, failure, onGameFailureShown = { gameFailure.value = null })
+                    AnimatedVisibility(splash, enter = EnterTransition.None, exit = fadeOut(tween(SPLASH_FADE_MS))) {
+                        SplashScreen()
+                    }
+                }
             }
         }
         if (savedInstanceState == null) {
@@ -127,6 +155,11 @@ class NineKeyActivity : AppCompatActivity() {
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
     private companion object {
+        /** Once per process: coming back to a running app shows no splash. */
+        var splashShown = false
+        const val SPLASH_MAX_MS = 3_000L
+        const val SPLASH_FADE_MS = 300
+
         const val ACTION_PLAY_GAME = "com.rkexus.ninekey.action.PLAY_GAME"
         const val EXTRA_GAME_KEY = "com.rkexus.ninekey.extra.GAME_KEY"
 

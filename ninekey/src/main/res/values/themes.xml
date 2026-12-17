@@ -1,8 +1,11 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Night background (design #0B1611) so there is no white flash before Compose draws. -->
     <style name="Theme.NineKey" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowBackground">@color/nk_night</item>
         <item name="colorPrimary">@color/nk_backlight</item>
+        <!-- Android 12+ launch screen: plain Night, no icon; NineKey's own splash follows. -->
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/nk_night</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/nk_splash_blank</item>
     </style>
 
     <!-- Game screen: the core's theme, with the Night background while the game process starts. -->

@@ -516,3 +516,31 @@ Small test games were built for this: Orbit Test (uses a 3D class the core doesn
 
 **Open point**
 - The core's old raster icons (`mipmap-*/ic_launcher.png`) are still packed in the APK but are never shown on Android 8.0+. Removing them would mean changing the core, so they stay.
+
+## 2026-12-17 — Session 2 (cont.): Splash (design 01)
+
+**Asked:** "ok fix the splash screen", and to unlock the Samsung with its pattern (given as dot numbers; it worked).
+
+**Rajkumar decided**
+- **Splash only while loading:** it shows while the theme setting and the game list load, with the lit ninth key pulsing, and never slows the app down. No splash when coming back to an app that's already open.
+
+**Decided by me (tell me if you want otherwise)**
+- Android's own launch screen (Android 12+) is now plain Night with no icon, so NineKey's splash follows it without the icon jumping (the system centres its icon; the design's icon sits higher, above the wordmark).
+- The splash is always in the brand Night colours, also with the Black theme or dynamic colour.
+- At most 3 seconds, even if loading stalls; it then fades out over 0.3 s.
+- Once per app process: leaving with Back and coming back shows no splash.
+- Lit-key pulse: the ninth key fades between full and about half brightness, 0.8 s each way.
+
+### Built
+- `ui/splash/SplashScreen.kt`: logo drawn from the design's SVG (Ink tile, Key keys, pulsing Backlight key), "NineKey" wordmark (Space Grotesk 40), "Your old phone games, reimagined.", M3E loading shape (48 dp, Backlight) 96 dp from the bottom. Blocks touches while shown.
+- `NineKeyActivity`: shows the splash over the app until settings and games are loaded, then fades it out.
+- `Theme.NineKey`: Android 12+ launch screen background Night, empty icon (`drawable/nk_splash_blank.xml`).
+
+### Checked (phone R9ZY30X6A8H)
+- Cold start: plain Night → splash as in the design → Library.
+- Back, then open again: no splash.
+- The phone's database upgraded from version 5 to 6 (Game couldn't start) without errors; the library and its 13 games are fine.
+- Cleanup: "Orbit Test" removed from NineKey and the `Download/NineKeyTest` folder deleted.
+
+**Open point**
+- On a fast phone the splash shows for well under a second, so the pulse is barely seen.
