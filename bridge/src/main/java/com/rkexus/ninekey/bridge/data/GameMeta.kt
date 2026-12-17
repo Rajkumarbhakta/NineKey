@@ -1,5 +1,6 @@
 package com.rkexus.ninekey.bridge.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -15,4 +16,8 @@ internal data class GameMeta(
     val playTimeMs: Long = 0,
     /** The [com.rkexus.ninekey.bridge.Preset] name the user picked, or null if never picked. */
     val preset: String? = null,
+    /** The picture (preset, scaling, filter) was changed by hand; otherwise it follows App settings. */
+    @ColumnInfo(defaultValue = "0") val lookTuned: Boolean = false,
+    /** Key vibration was changed by hand; otherwise it follows App settings. */
+    @ColumnInfo(defaultValue = "0") val vibrationTuned: Boolean = false,
 )

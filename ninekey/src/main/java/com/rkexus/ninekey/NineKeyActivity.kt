@@ -1,16 +1,21 @@
 package com.rkexus.ninekey
 
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.rkexus.ninekey.bridge.AppSettings
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.ui.NineKeyApp
 import com.rkexus.ninekey.ui.components.AppActions
@@ -42,7 +47,11 @@ class NineKeyActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // NineKey is always dark: light status and navigation bar icons, whatever the system theme.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
         // The bottom navigation bar draws behind the gesture/3-button bar itself; no system scrim.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
@@ -53,7 +62,8 @@ class NineKeyActivity : AppCompatActivity() {
             gameShortcutIntent = ::shortcutIntent,
         )
         setContent {
-            NineKeyTheme {
+            val settings by bridge.appSettings.collectAsStateWithLifecycle(AppSettings())
+            NineKeyTheme(settings) {
                 NineKeyApp(appActions, snackbar)
             }
         }

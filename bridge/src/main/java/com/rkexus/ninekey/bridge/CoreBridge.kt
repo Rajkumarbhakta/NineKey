@@ -1,11 +1,7 @@
 package com.rkexus.ninekey.bridge
 
-import android.content.Context
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.CoroutineScope
-import com.rkexus.ninekey.bridge.data.GameFileDao
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -27,6 +23,9 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
+import com.rkexus.ninekey.bridge.data.AppSettingsDao
+import com.rkexus.ninekey.bridge.data.AppSettingsRow
+import com.rkexus.ninekey.bridge.data.GameFileDao
 import com.rkexus.ninekey.bridge.data.GameMeta
 import com.rkexus.ninekey.bridge.data.GameMetaDao
 import com.rkexus.ninekey.bridge.data.KeypadJson
@@ -40,11 +39,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -76,6 +78,7 @@ internal class CoreBridge @Inject constructor(
     private val metaDao: GameMetaDao,
     private val keypadDao: KeypadLayoutDao,
     private val fileDao: GameFileDao,
+    private val appSettingsDao: AppSettingsDao,
     @GameActivityClass private val gameActivity: Class<out BridgeGameActivity>,
 ) : NineKeyBridge {
 
@@ -169,11 +172,9 @@ internal class CoreBridge @Inject constructor(
         withContext(Dispatchers.IO) { installShaders() }
         metaDao.insertIfMissing(GameMeta(gameKey = game.key))
         // A game without settings would open the core's first-launch settings screen; NineKey
-        // starts it with the Auto preset instead (plan: "it launches with the Auto preset").
-        if (withContext(Dispatchers.IO) { ProfilesManager.loadConfig(configDir(game.key)) == null }) {
-            applyPreset(game.key, Preset.Auto)
-        }
-        withContext(Dispatchers.IO) { useNineKeyKeypad(game.key) }
+        // gives it App settings' default preset instead (plan: "it launches with the Auto preset").
+        val app = followAppSettings(game.key)
+        withContext(Dispatchers.IO) { useNineKeyKeypad(game.key, app.theme) }
         metaDao.updateLastPlayed(game.key, System.currentTimeMillis())
         // What the core's Config.startApp does, but in NineKey's game screen (with the overlay).
         val intent = Intent(Intent.ACTION_DEFAULT, Uri.parse(Config.getAppDir() + game.key), activity, gameActivity)
@@ -184,14 +185,59 @@ internal class CoreBridge @Inject constructor(
     }
 
     /**
-     * NineKey draws its own keypad over the game, so the core's is switched off. Around the game
-     * NineKey shows its Night colour (design 10) unless the game was given a colour of its own.
+     * Brings a game that wasn't tuned by hand in line with App settings: its picture gets the
+     * default preset and its key vibration the default. Settings changed outside NineKey's
+     * presets (or before NineKey kept track) count as tuned by hand and are kept.
      */
-    private fun useNineKeyKeypad(key: String) {
+    private suspend fun followAppSettings(key: String): AppSettings {
+        val meta = metaDao.get(key) ?: GameMeta(gameKey = key)
+        val app = withContext(Dispatchers.IO) { currentAppSettings() }
+        if (!meta.lookTuned) {
+            val (handTuned, matchesDefault) = withContext(Dispatchers.IO) {
+                val profile = ProfilesManager.loadConfig(configDir(key))
+                if (profile == null) {
+                    false to false
+                } else {
+                    val look = profile.look()
+                    (look != lookFor(storedPreset(meta) ?: Preset.Auto, profile)) to
+                        (look == lookFor(app.defaultPreset, profile))
+                }
+            }
+            when {
+                handTuned -> metaDao.setLookTuned(key, true)
+                !matchesDefault || storedPreset(meta) != app.defaultPreset -> applyLook(key, app.defaultPreset, tuned = false)
+            }
+        }
+        if (!meta.vibrationTuned) {
+            withContext(Dispatchers.IO) {
+                val profile = loadOrCreateProfile(key) ?: return@withContext
+                if (profile.vkFeedback != app.haptics) {
+                    profile.vkFeedback = app.haptics
+                    ProfilesManager.saveConfig(profile)
+                }
+            }
+        }
+        return app
+    }
+
+    private fun storedPreset(meta: GameMeta?): Preset? =
+        meta?.preset?.let { name -> Preset.entries.firstOrNull { it.name == name } }
+
+    /** Blocking read; call off the main thread. */
+    private fun currentAppSettings(): AppSettings = appSettingsDao.getNow()?.toModel() ?: AppSettings()
+
+    /**
+     * NineKey draws its own keypad over the game, so the core's is switched off. Around the game
+     * NineKey shows its Night colour (design 10), or black with the Black theme, unless the game
+     * was given a colour of its own.
+     */
+    private fun useNineKeyKeypad(key: String, theme: AppTheme) {
         val profile = ProfilesManager.loadConfig(configDir(key)) ?: return
-        if (!profile.showKeyboard && profile.screenBackgroundColor != CORE_BACKGROUND) return
+        val ours = profile.screenBackgroundColor in setOf(CORE_BACKGROUND, NIGHT_BACKGROUND, BLACK_BACKGROUND)
+        val background = if (theme == AppTheme.Black) BLACK_BACKGROUND else NIGHT_BACKGROUND
+        if (!profile.showKeyboard && (!ours || profile.screenBackgroundColor == background)) return
         profile.showKeyboard = false
-        if (profile.screenBackgroundColor == CORE_BACKGROUND) profile.screenBackgroundColor = NIGHT_BACKGROUND
+        if (ours) profile.screenBackgroundColor = background
         ProfilesManager.saveConfig(profile)
     }
 
@@ -255,17 +301,24 @@ internal class CoreBridge @Inject constructor(
     private val settingsWrites = MutableStateFlow(0)
 
     override fun settings(key: String): Flow<GameSettings?> =
-        combine(settingsWrites, metaDao.observe(key)) { _, meta -> meta }
-            .mapLatest { meta ->
+        combine(settingsWrites, metaDao.observe(key), appSettings) { _, meta, app -> meta to app }
+            .mapLatest { (meta, app) ->
                 withContext(Dispatchers.IO) {
                     if (!appDir(key).isDirectory) return@withContext null
-                    val stored = meta?.preset?.let { name -> Preset.entries.firstOrNull { it.name == name } }
-                    readSettings(key, stored)
+                    readSettings(key, meta, app)
                 }
             }
             .distinctUntilChanged()
 
-    override suspend fun applyPreset(key: String, preset: Preset) {
+    override suspend fun applyPreset(key: String, preset: Preset) = applyLook(key, preset, tuned = true)
+
+    override suspend fun resetSettings(key: String) {
+        val preset = withContext(Dispatchers.IO) { currentAppSettings().defaultPreset }
+        applyLook(key, preset, tuned = false)
+    }
+
+    /** Writes a preset's picture settings; [tuned] says whether the user picked it for this game. */
+    private suspend fun applyLook(key: String, preset: Preset, tuned: Boolean) {
         require(preset != Preset.Custom) { "Custom is not a preset to apply" }
         val saved = withContext(Dispatchers.IO) {
             val profile = loadOrCreateProfile(key) ?: return@withContext false
@@ -275,7 +328,32 @@ internal class CoreBridge @Inject constructor(
         if (!saved) return
         metaDao.insertIfMissing(GameMeta(gameKey = key))
         metaDao.updatePreset(key, preset.name)
+        metaDao.setLookTuned(key, tuned)
         settingsWrites.value++
+    }
+
+    override val appSettings: Flow<AppSettings> =
+        appSettingsDao.observe().map { it?.toModel() ?: AppSettings() }.distinctUntilChanged()
+
+    override suspend fun changeAppSettings(
+        theme: AppTheme?,
+        dynamicColor: Boolean?,
+        defaultPreset: Preset?,
+        haptics: Boolean?,
+    ) {
+        require(defaultPreset != Preset.Custom) { "Custom is not a preset" }
+        val current = withContext(Dispatchers.IO) { currentAppSettings() }
+        appSettingsDao.save(
+            AppSettingsRow.of(
+                current.copy(
+                    theme = theme ?: current.theme,
+                    dynamicColor = dynamicColor ?: current.dynamicColor,
+                    defaultPreset = defaultPreset ?: current.defaultPreset,
+                    haptics = haptics ?: current.haptics,
+                ),
+            ),
+        )
+        // Games that follow the defaults pick up the change when they next start.
     }
 
     override suspend fun changeSettings(key: String, scaling: Scaling?, filter: Filter?, vibration: Boolean?) {
@@ -291,30 +369,39 @@ internal class CoreBridge @Inject constructor(
             vibration?.let { profile.vkFeedback = it }
             ProfilesManager.saveConfig(profile)
         }
+        metaDao.insertIfMissing(GameMeta(gameKey = key))
+        if (scaling != null || filter != null) metaDao.setLookTuned(key, true)
+        if (vibration != null) metaDao.setVibrationTuned(key, true)
         metaDao.touch(key)
         // The stored preset stays: readSettings shows Custom while the picture no longer matches it.
         settingsWrites.value++
     }
 
-    private fun readSettings(key: String, stored: Preset?): GameSettings {
+    /**
+     * The game's settings as the sheet shows them. A game that follows App settings shows what
+     * it will get on its next start: the default preset and the default vibration.
+     */
+    private fun readSettings(key: String, meta: GameMeta?, app: AppSettings): GameSettings {
         val existing = ProfilesManager.loadConfig(configDir(key))
         val profile = existing ?: newProfile(key)
         val fit = screenFit(profile)
         val look = profile.look()
+        val stored = storedPreset(meta)
+        val followsDefault = meta?.lookTuned != true &&
+            (existing == null || look == lookFor(stored ?: Preset.Auto, profile))
         val preset = when {
-            // No settings yet: the first launch applies Auto.
-            existing == null -> Preset.Auto
+            followsDefault -> app.defaultPreset
             stored != null && stored != Preset.Custom && look == lookFor(stored, profile) -> stored
             else -> listOf(Preset.Sharp, Preset.Smooth, Preset.Original)
                 .firstOrNull { look == lookFor(it, profile) } ?: Preset.Custom
         }
-        val shown = if (existing == null) lookFor(Preset.Auto, profile) else look
+        val shown = if (followsDefault) lookFor(app.defaultPreset, profile) else look
         return GameSettings(
             preset = preset,
             scaling = shown.scaling,
             filter = shown.filter,
             xbrAvailable = profile.canRunShaders(),
-            vibration = profile.vkFeedback,
+            vibration = if (meta?.vibrationTuned == true) profile.vkFeedback else app.haptics,
             wholeScale = fit.wholeScale,
             fitScale = fit.fitScale,
             autoPicks = fit.autoPicks,
@@ -436,6 +523,7 @@ internal class CoreBridge @Inject constructor(
         /** The core's grey around the game, and NineKey's Night (design 10) that replaces it. */
         const val CORE_BACKGROUND = 0xD0D0D0
         const val NIGHT_BACKGROUND = 0x0B1611
+        const val BLACK_BACKGROUND = 0x000000
 
         /** The core's screen size for a game with no settings. */
         const val DEFAULT_WIDTH = 240

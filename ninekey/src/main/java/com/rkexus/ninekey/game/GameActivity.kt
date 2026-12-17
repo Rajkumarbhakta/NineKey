@@ -6,6 +6,9 @@ import android.view.ViewGroup
 import androidx.activity.addCallback
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rkexus.ninekey.bridge.AppSettings
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.bridge.game.BridgeGameActivity
 import com.rkexus.ninekey.bridge.game.GameSession
@@ -44,7 +47,8 @@ class GameActivity : BridgeGameActivity() {
             descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                NineKeyTheme {
+                val settings by bridge.appSettings.collectAsStateWithLifecycle(AppSettings())
+                NineKeyTheme(settings) {
                     GameOverlay(
                         session = session,
                         showMenuTip = showTip,

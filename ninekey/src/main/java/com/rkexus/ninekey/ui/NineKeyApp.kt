@@ -22,6 +22,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.bridge.ImportRun
 import com.rkexus.ninekey.navigation.ImportRoute
+import com.rkexus.ninekey.navigation.LicenceTextRoute
+import com.rkexus.ninekey.navigation.LicencesRoute
 import com.rkexus.ninekey.ui.importing.ImportScreen
 import com.rkexus.ninekey.ui.importing.ImportViewModel
 import androidx.compose.foundation.layout.WindowInsets
@@ -61,6 +63,8 @@ import com.rkexus.ninekey.ui.favourites.FavouritesScreen
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 import com.rkexus.ninekey.ui.library.LibraryRouteScreen
 import com.rkexus.ninekey.ui.search.SearchScreen
+import com.rkexus.ninekey.ui.settings.LicenceTextScreen
+import com.rkexus.ninekey.ui.settings.LicencesScreen
 import com.rkexus.ninekey.ui.settings.SettingsScreen
 
 private data class Tab(val route: NavKey, val label: String, val icon: ImageVector, val selectedIcon: ImageVector = icon)
@@ -155,7 +159,14 @@ fun NineKeyApp(appActions: AppActions, snackbarHostState: SnackbarHostState) {
                         entry<KeypadEditorRoute> {
                             KeypadEditor(gameKey = it.key, iconPath = it.iconPath, preview = null, onClose = navigator::goBack)
                         }
-                        entry<SettingsRoute> { SettingsScreen() }
+                        entry<SettingsRoute> { SettingsScreen(onOpenLicences = { navigator.navigate(LicencesRoute) }) }
+                        entry<LicencesRoute> {
+                            LicencesScreen(
+                                onBack = navigator::goBack,
+                                onOpenText = { title, asset -> navigator.navigate(LicenceTextRoute(title, asset)) },
+                            )
+                        }
+                        entry<LicenceTextRoute> { LicenceTextScreen(it.title, it.asset, onBack = navigator::goBack) }
                         entry<ImportRoute> {
                             ImportScreen(
                                 onHide = navigator::goBack,

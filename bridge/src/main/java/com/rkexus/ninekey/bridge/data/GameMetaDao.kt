@@ -29,6 +29,12 @@ internal interface GameMetaDao {
     @Query("UPDATE game_meta SET preset = :preset WHERE gameKey = :key")
     suspend fun updatePreset(key: String, preset: String?)
 
+    @Query("UPDATE game_meta SET lookTuned = :tuned WHERE gameKey = :key")
+    suspend fun setLookTuned(key: String, tuned: Boolean)
+
+    @Query("UPDATE game_meta SET vibrationTuned = :tuned WHERE gameKey = :key")
+    suspend fun setVibrationTuned(key: String, tuned: Boolean)
+
     /** Adds play time measured in the game process. */
     @Query("UPDATE game_meta SET playTimeMs = playTimeMs + :ms WHERE gameKey = :key")
     suspend fun addPlayTime(key: String, ms: Long)

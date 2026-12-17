@@ -11,6 +11,12 @@ import kotlinx.serialization.Serializable
 // Inside the Library tab
 @Serializable data object SearchRoute : NavKey
 
+// Inside the Settings tab
+@Serializable data object LicencesRoute : NavKey
+
+/** One licence's full text; [asset] is its path in the app's assets. */
+@Serializable data class LicenceTextRoute(val title: String, val asset: String) : NavKey
+
 val TopLevelRoutes: Set<NavKey> = setOf(LibraryRoute, FavouritesRoute, SettingsRoute)
 
 /** One game's page; [key] is the bridge's game key. */

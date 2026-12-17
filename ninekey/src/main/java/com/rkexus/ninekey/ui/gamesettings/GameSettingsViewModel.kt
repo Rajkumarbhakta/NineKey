@@ -48,6 +48,8 @@ class GameSettingsViewModel @AssistedInject constructor(
         viewModelScope.launch { bridge.changeSettings(key, vibration = on) }
     }
 
-    /** Back to the Auto preset. Vibration is not part of a preset and stays as it is. */
-    fun reset() = applyPreset(Preset.Auto)
+    /** Back to App settings' default preset. Vibration is not part of a preset and stays as it is. */
+    fun reset() {
+        viewModelScope.launch { bridge.resetSettings(key) }
+    }
 }

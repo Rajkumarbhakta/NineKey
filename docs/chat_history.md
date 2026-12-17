@@ -427,3 +427,40 @@ A running log of every working session with Claude. Read this before starting a 
 
 **Open point**
 - In the connected groups (Portrait/Landscape and Both/D-pad/Number pad) the selected button is only a little lighter and rounder than the others; it could use a stronger colour (e.g. Backlight) if Rajkumar wants it clearer.
+
+## 2026-12-17 — Session 2 (cont.): App settings (design 16) and open-source licences
+
+**Asked:** "yes commit both and start the next". Import and keypad parts were committed; the next MVP item was App settings.
+
+**Rajkumar decided**
+- **Theme:** Dark (current) or Black (pure black for OLED). No light theme.
+- **Haptic feedback:** the default vibration for every game that hasn't changed it in its own settings; the game's own setting wins.
+- **Default preset:** applies to every game whose picture wasn't changed by hand, existing games included; tuned games keep theirs.
+- **Not built yet** (Game controller, Games folder, Back up saves): shown greyed as "Coming soon".
+
+**Decided by me (tell me if you want otherwise)**
+- "Tuned" is remembered per game: choosing a preset, filter or scaling marks the picture as tuned; the vibration switch marks vibration as tuned. Reset in the game's settings sheet goes back to the default preset and follows App settings again.
+- On the database upgrade, games already on Sharp / Smooth / Original count as tuned; Auto games follow the default. A game whose config was changed outside NineKey also counts as tuned at its next start.
+- Defaults are written into a game's config when it starts, so a change in App settings shows up at the next start of each game.
+- With Black, the area around the game screen is black too (only when it was the standard grey/dark colour).
+- Dynamic colour is off by default and greyed below Android 12.
+- Status and navigation bar icons are always light, since NineKey is always dark (they were dark and hard to see before).
+- About NineKey opens a dialog with the version, "Based on J2ME Loader by Nikita Shakarun, with code from JL-Mod by Yury Kharchenko", Apache 2.0, and "NineKey contains no games. It plays the game files you add from your own phone."
+- Open-source licences is a new screen: NineKey's own parts (J2ME Loader, JL-Mod, xBR shader MIT, Inter and Space Grotesk OFL, Jetpack/Compose/Material/Hilt/Kotlin) and the emulator core's list read from the core's own licences file; each opens its full text.
+
+### Built
+- **Bridge:** `AppSettings` (theme, dynamic colour, default preset, haptics) in a new `app_settings` table; `game_meta.lookTuned / vibrationTuned`; DB version 5 with migration; `appSettings`, `changeAppSettings`, `resetSettings`; game start applies the default preset and vibration to games that follow defaults; the game sheet shows the default for those games.
+- **App:** Settings screen per design 16 (Display / Controls / Storage / About), Theme and Default preset dialogs, Dynamic colour and Haptics switches; Black theme in NineKeyTheme for the app and the game screen; Licences list and licence text screens; licence texts for Apache 2.0 and xBR in assets; Sun, Gamepad and Cloud icons.
+
+### Checked (phone R9ZY30X6A8H)
+- DB upgrade 4→5 without errors; existing tuned games (FIFA 16 Sharp, Avengers Smooth) marked tuned, others follow the default.
+- Theme → Black: app background black, stays after a restart; game screen surround black.
+- Default preset → Smooth: Sonic (untuned) shows Smooth in Game details and its sheet; starting it wrote Smooth (xBR, fit) into its config; Diamond Rush (Custom) unchanged.
+- Sonic sheet: Sharp → marked tuned; Reset → back to Smooth and following the default again.
+- About dialog, Licences list (NineKey + emulator core), xBR licence text (found the last line missing and fixed it).
+- Dynamic colour on/off; switch check marks visible. No crashes.
+- Settings put back to Dark / Auto / Haptics on / Dynamic colour off.
+
+**Open points**
+- Haptics off wasn't tried on a game while playing (same code path as the preset, which was checked).
+- The version shows "0.1.0-spike" until the release version is set.

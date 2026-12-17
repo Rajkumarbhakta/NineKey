@@ -6,8 +6,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
-@Database(entities = [GameMeta::class, KeypadLayoutRow::class, GameFile::class], version = 4, exportSchema = false)
+@Database(
+    entities = [GameMeta::class, KeypadLayoutRow::class, GameFile::class, AppSettingsRow::class],
+    version = 5,
+    exportSchema = false,
+)
 internal abstract class NineKeyDatabase : RoomDatabase() {
+    abstract fun appSettingsDao(): AppSettingsDao
     abstract fun gameMetaDao(): GameMetaDao
     abstract fun keypadLayoutDao(): KeypadLayoutDao
     abstract fun gameFileDao(): GameFileDao
@@ -35,6 +40,23 @@ internal val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL(
             "CREATE TABLE IF NOT EXISTS `game_file` (`gameKey` TEXT NOT NULL, `sha256` TEXT NOT NULL, PRIMARY KEY(`gameKey`))",
+        )
+    }
+}
+
+/**
+ * v5: App settings, and which games' settings were changed by hand. A game whose stored preset
+ * is not Auto was picked by hand; other hand changes are found when the game next starts.
+ */
+internal val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE game_meta ADD COLUMN `lookTuned` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE game_meta ADD COLUMN `vibrationTuned` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("UPDATE game_meta SET lookTuned = 1 WHERE preset IS NOT NULL AND preset != 'Auto'")
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `app_settings` (`id` INTEGER NOT NULL, `theme` TEXT NOT NULL, " +
+                "`dynamicColor` INTEGER NOT NULL, `defaultPreset` TEXT NOT NULL, `haptics` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`id`))",
         )
     }
 }

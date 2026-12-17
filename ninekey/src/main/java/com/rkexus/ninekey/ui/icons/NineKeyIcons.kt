@@ -68,6 +68,19 @@ object NineKeyIcons {
 
     // Keypad editor (design 12)
     val Opacity = icon("Opacity", circle(12f, 12f, 9f), "M12 3a9 9 0 0 1 0 18z", filled = setOf(1))
+
+    // App settings (design 16)
+    val Sun = icon(
+        "Sun",
+        circle(12f, 12f, 4f),
+        "M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+    )
+    val Gamepad = icon(
+        "Gamepad",
+        roundRect(2f, 7f, 20f, 10f, 5f), "M7 10v4M5 12h4", circle(16f, 11f, 0.9f), circle(18f, 13f, 0.9f),
+        filled = setOf(2, 3),
+    )
+    val Cloud = icon("Cloud", "M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.5A3.5 3.5 0 1 1 17 18z")
 }
 
 private fun circle(cx: Float, cy: Float, r: Float) =

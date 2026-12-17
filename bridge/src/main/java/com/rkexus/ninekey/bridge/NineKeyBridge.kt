@@ -58,8 +58,25 @@ interface NineKeyBridge {
     /** The game's settings; emits again whenever they change. Null if it is no longer installed. */
     fun settings(key: String): Flow<GameSettings?>
 
-    /** Applies a preset (not [Preset.Custom]) to the game's picture settings. */
+    /**
+     * Applies a preset (not [Preset.Custom]) to the game's picture settings. The game then keeps
+     * its own picture settings instead of following App settings' default preset.
+     */
     suspend fun applyPreset(key: String, preset: Preset)
+
+    /** The game's picture goes back to App settings' default preset, and follows it from now on. */
+    suspend fun resetSettings(key: String)
+
+    /** App-wide settings; emits again when they change (in every process). */
+    val appSettings: Flow<AppSettings>
+
+    /** Changes app-wide settings; null leaves a setting as it is. */
+    suspend fun changeAppSettings(
+        theme: AppTheme? = null,
+        dynamicColor: Boolean? = null,
+        defaultPreset: Preset? = null,
+        haptics: Boolean? = null,
+    )
 
     /**
      * Changes single settings; null leaves a setting as it is. Changing scaling or the filter by
