@@ -11,6 +11,17 @@ import kotlinx.serialization.Serializable
 // Inside the Library tab
 @Serializable data object SearchRoute : NavKey
 
+/** A game couldn't start or stopped while playing (design 18); fields from the bridge's GameFailure. */
+@Serializable
+data class GameProblemRoute(
+    val key: String,
+    val title: String,
+    val started: Boolean,
+    val problem: String,
+    val summary: String,
+    val details: String,
+) : NavKey
+
 // Inside the Settings tab
 @Serializable data object LicencesRoute : NavKey
 

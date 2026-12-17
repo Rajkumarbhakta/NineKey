@@ -20,4 +20,6 @@ internal data class GameMeta(
     @ColumnInfo(defaultValue = "0") val lookTuned: Boolean = false,
     /** Key vibration was changed by hand; otherwise it follows App settings. */
     @ColumnInfo(defaultValue = "0") val vibrationTuned: Boolean = false,
+    /** Started with the safe settings of compatibility mode, after it couldn't start. */
+    @ColumnInfo(defaultValue = "0") val compatibilityMode: Boolean = false,
 )

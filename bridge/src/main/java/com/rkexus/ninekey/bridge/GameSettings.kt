@@ -59,4 +59,6 @@ data class GameSettings(
     val fitScale: Float,
     /** What [Preset.Auto] picks for this game on this phone: [Preset.Sharp] or [Preset.Smooth]. */
     val autoPicks: Preset,
+    /** The game runs with compatibility mode's safe settings (shown as [Preset.Custom]). */
+    val compatibilityMode: Boolean = false,
 )

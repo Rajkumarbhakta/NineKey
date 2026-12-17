@@ -20,7 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rkexus.ninekey.bridge.GameFailure
 import com.rkexus.ninekey.bridge.ImportRun
+import com.rkexus.ninekey.navigation.GameProblemRoute
 import com.rkexus.ninekey.navigation.ImportRoute
 import com.rkexus.ninekey.navigation.LicenceTextRoute
 import com.rkexus.ninekey.navigation.LicencesRoute
@@ -62,6 +64,7 @@ import com.rkexus.ninekey.ui.components.LocalSnackbarHostState
 import com.rkexus.ninekey.ui.favourites.FavouritesScreen
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 import com.rkexus.ninekey.ui.library.LibraryRouteScreen
+import com.rkexus.ninekey.ui.problem.GameProblemScreen
 import com.rkexus.ninekey.ui.search.SearchScreen
 import com.rkexus.ninekey.ui.settings.LicenceTextScreen
 import com.rkexus.ninekey.ui.settings.LicencesScreen
@@ -77,9 +80,29 @@ private val Tabs = listOf(
 
 /** App frame: bottom navigation on the three tabs; sub-screens (Search, Game details) cover it. */
 @Composable
-fun NineKeyApp(appActions: AppActions, snackbarHostState: SnackbarHostState) {
+fun NineKeyApp(
+    appActions: AppActions,
+    snackbarHostState: SnackbarHostState,
+    gameFailure: GameFailure? = null,
+    onGameFailureShown: () -> Unit = {},
+) {
     val navState = rememberNavigationState(LibraryRoute, TopLevelRoutes)
     val navigator = remember(navState) { Navigator(navState) }
+    // A game that couldn't start or stopped: on top of the screen it was started from.
+    LaunchedEffect(gameFailure) {
+        val failure = gameFailure ?: return@LaunchedEffect
+        navigator.navigate(
+            GameProblemRoute(
+                key = failure.key,
+                title = failure.title,
+                started = failure.started,
+                problem = failure.problem.name,
+                summary = failure.summary,
+                details = failure.details,
+            ),
+        )
+        onGameFailureShown()
+    }
     val showBar = navState.currentKey in TopLevelRoutes
     val importViewModel: ImportViewModel = hiltViewModel()
     val importRun by importViewModel.run.collectAsStateWithLifecycle()
@@ -167,6 +190,7 @@ fun NineKeyApp(appActions: AppActions, snackbarHostState: SnackbarHostState) {
                             )
                         }
                         entry<LicenceTextRoute> { LicenceTextScreen(it.title, it.asset, onBack = navigator::goBack) }
+                        entry<GameProblemRoute> { GameProblemScreen(it, onBack = navigator::goBack) }
                         entry<ImportRoute> {
                             ImportScreen(
                                 onHide = navigator::goBack,

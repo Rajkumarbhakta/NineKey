@@ -16,12 +16,14 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.rkexus.ninekey.bridge.AppSettings
+import com.rkexus.ninekey.bridge.GameFailure
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.ui.NineKeyApp
 import com.rkexus.ninekey.ui.components.AppActions
 import com.rkexus.ninekey.ui.theme.NineKeyTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -35,6 +37,9 @@ class NineKeyActivity : AppCompatActivity() {
     @Inject lateinit var bridge: NineKeyBridge
 
     private val snackbar = SnackbarHostState()
+
+    /** A game that couldn't start or stopped, waiting for the app to show it. */
+    private val gameFailure = MutableStateFlow<GameFailure?>(null)
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         bridge.importGames(uris)
@@ -63,11 +68,13 @@ class NineKeyActivity : AppCompatActivity() {
         )
         setContent {
             val settings by bridge.appSettings.collectAsStateWithLifecycle(AppSettings())
+            val failure by gameFailure.collectAsStateWithLifecycle()
             NineKeyTheme(settings) {
-                NineKeyApp(appActions, snackbar)
+                NineKeyApp(appActions, snackbar, failure, onGameFailureShown = { gameFailure.value = null })
             }
         }
         if (savedInstanceState == null) {
+            handleGameFailure(intent)
             handleShortcut(intent)
             handleIncomingFiles(intent)
         }
@@ -75,6 +82,7 @@ class NineKeyActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleGameFailure(intent)
         handleShortcut(intent)
         handleIncomingFiles(intent)
     }
@@ -94,6 +102,13 @@ class NineKeyActivity : AppCompatActivity() {
         } else {
             bridge.importGames(uris)
         }
+    }
+
+    /** The game process sends the app back here when a game couldn't start or stopped (design 18). */
+    private fun handleGameFailure(intent: Intent) {
+        val failure = GameFailure.from(intent) ?: return
+        intent.action = null // don't show it again on recreation
+        gameFailure.value = failure
     }
 
     /** Home-screen shortcut: start the game straight away; the library stays underneath. */

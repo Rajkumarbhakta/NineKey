@@ -67,6 +67,13 @@ interface NineKeyBridge {
     /** The game's picture goes back to App settings' default preset, and follows it from now on. */
     suspend fun resetSettings(key: String)
 
+    /**
+     * After a game couldn't start: starts it again with safe settings (software drawing, the
+     * standard 240×320 screen, no parallel drawing). The game keeps them, shown as Custom;
+     * picking a preset or Reset leaves compatibility mode. False if the game is gone.
+     */
+    suspend fun startInCompatibilityMode(key: String): Boolean
+
     /** App-wide settings; emits again when they change (in every process). */
     val appSettings: Flow<AppSettings>
 

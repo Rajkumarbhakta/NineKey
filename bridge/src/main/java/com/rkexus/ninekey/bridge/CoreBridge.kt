@@ -320,8 +320,12 @@ internal class CoreBridge @Inject constructor(
     /** Writes a preset's picture settings; [tuned] says whether the user picked it for this game. */
     private suspend fun applyLook(key: String, preset: Preset, tuned: Boolean) {
         require(preset != Preset.Custom) { "Custom is not a preset to apply" }
+        val compatibility = metaDao.get(key)?.compatibilityMode == true
         val saved = withContext(Dispatchers.IO) {
             val profile = loadOrCreateProfile(key) ?: return@withContext false
+            // A preset is NineKey's normal drawing: it leaves compatibility mode (first, since
+            // Smooth depends on the graphics mode).
+            if (compatibility) profile.graphicsMode = OPENGL_GRAPHICS
             profile.applyLook(lookFor(preset, profile), screenFit(profile))
             ProfilesManager.saveConfig(profile)
         }
@@ -329,7 +333,30 @@ internal class CoreBridge @Inject constructor(
         metaDao.insertIfMissing(GameMeta(gameKey = key))
         metaDao.updatePreset(key, preset.name)
         metaDao.setLookTuned(key, tuned)
+        if (compatibility) metaDao.setCompatibilityMode(key, false)
         settingsWrites.value++
+    }
+
+    override suspend fun startInCompatibilityMode(key: String): Boolean {
+        val saved = withContext(Dispatchers.IO) {
+            val profile = loadOrCreateProfile(key) ?: return@withContext false
+            profile.graphicsMode = SOFTWARE_GRAPHICS
+            profile.parallelRedrawScreen = false
+            profile.screenWidth = DEFAULT_WIDTH
+            profile.screenHeight = DEFAULT_HEIGHT
+            // Same picture as before, but software drawing can't run the xBR filter.
+            val fit = screenFit(profile)
+            val look = profile.look()
+            val filter = if (look.filter == Filter.Xbr) Filter.Smoothing else look.filter
+            profile.applyLook(Look.of(look.scaling, filter, fit), fit)
+            ProfilesManager.saveConfig(profile)
+        }
+        if (!saved) return false
+        metaDao.insertIfMissing(GameMeta(gameKey = key))
+        metaDao.setLookTuned(key, true)
+        metaDao.setCompatibilityMode(key, true)
+        settingsWrites.value++
+        return launch(key)
     }
 
     override val appSettings: Flow<AppSettings> =
@@ -389,7 +416,9 @@ internal class CoreBridge @Inject constructor(
         val stored = storedPreset(meta)
         val followsDefault = meta?.lookTuned != true &&
             (existing == null || look == lookFor(stored ?: Preset.Auto, profile))
+        val compatibility = meta?.compatibilityMode == true
         val preset = when {
+            compatibility -> Preset.Custom
             followsDefault -> app.defaultPreset
             stored != null && stored != Preset.Custom && look == lookFor(stored, profile) -> stored
             else -> listOf(Preset.Sharp, Preset.Smooth, Preset.Original)
@@ -405,6 +434,7 @@ internal class CoreBridge @Inject constructor(
             wholeScale = fit.wholeScale,
             fitScale = fit.fitScale,
             autoPicks = fit.autoPicks,
+            compatibilityMode = compatibility,
         )
     }
 
@@ -527,6 +557,10 @@ internal class CoreBridge @Inject constructor(
 
         /** The core's screen size for a game with no settings. */
         const val DEFAULT_WIDTH = 240
+
+        /** The core's graphics modes: 0 = software, 1 = OpenGL ES (its default for new games). */
+        const val SOFTWARE_GRAPHICS = 0
+        const val OPENGL_GRAPHICS = 1
         const val DEFAULT_HEIGHT = 320
 
         const val AUTO_SHARP_MIN_FILL = 0.8f

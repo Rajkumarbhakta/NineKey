@@ -8,7 +8,7 @@ import androidx.sqlite.execSQL
 
 @Database(
     entities = [GameMeta::class, KeypadLayoutRow::class, GameFile::class, AppSettingsRow::class],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 internal abstract class NineKeyDatabase : RoomDatabase() {
@@ -58,5 +58,11 @@ internal val MIGRATION_4_5 = object : Migration(4, 5) {
                 "`dynamicColor` INTEGER NOT NULL, `defaultPreset` TEXT NOT NULL, `haptics` INTEGER NOT NULL, " +
                 "PRIMARY KEY(`id`))",
         )
+    }
+}
+
+internal val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE game_meta ADD COLUMN `compatibilityMode` INTEGER NOT NULL DEFAULT 0")
     }
 }

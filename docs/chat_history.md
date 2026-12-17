@@ -464,3 +464,41 @@ A running log of every working session with Claude. Read this before starting a 
 **Open points**
 - Haptics off wasn't tried on a game while playing (same code path as the preset, which was checked).
 - The version shows "0.1.0-spike" until the release version is set.
+
+## 2026-12-17 — Session 2 (cont.): Game couldn't start (design 18)
+
+**Asked:** "yes commit and start the next". App settings was committed; the next MVP item was the "Game couldn't start" screen. Later: "ok then test it in emulators" (the phone was locked with a PIN and in use by another session).
+
+**Rajkumar decided**
+- **Try compatibility mode** = safe settings: restart the game with software drawing (no xBR), the standard 240×320 screen and no parallel drawing. If the game then starts it keeps these settings (shown as Custom); Reset in the game's settings goes back.
+- **Report to the compatibility list:** shown greyed as "Coming soon".
+- **Crash while playing:** the same screen, titled "<Game> stopped", with the same buttons.
+
+**Decided by me (tell me if you want otherwise)**
+- The game process catches the failure itself (a crash at start, a crash while playing, or a load error such as "No MIDlets found"), then opens NineKey on the problem screen and ends; the core's own error dialog is no longer shown. This is done in the bridge: a small class in the core's package overrides its error dialog, and the core code is unchanged.
+- The cause is sorted into: 3D feature missing, phone feature missing, out of memory, not a game, damaged file, or unknown. Each has its own sentence. "Not a game" and "damaged file" don't offer compatibility mode, since it can't help.
+- Once compatibility mode is on and the game still fails, the screen says "Compatibility mode is already on and didn't help." and the button is gone.
+- After "Try compatibility mode", Back goes to Game details, not to the first problem screen.
+- The badge is the design's burst shape in the error colours with an alert icon; the summary card shows the error in one line (e.g. "NoClassDefFoundError: …").
+- "Copy error details" copies: NineKey version, game name and key, couldn't start / stopped while playing, phone model and Android version, and the error trace (cut at 12,000 characters). It is copied only, never sent anywhere.
+- The game's settings sheet explains Custom when compatibility mode is on: "Compatibility mode: safe settings for a game that couldn't start. Pick a preset, or Reset, to turn it off."
+
+### Built
+- **Bridge:** `NineKeyMicroActivity` (in the core's package, overrides `showErrorDialog`), `GameFailure` (problem kinds + intent extras), `FailureReport` (finds the real cause, sorts it, writes the summary and details); `BridgeGameActivity` catches uncaught errors and load errors and opens NineKey; `game_meta.compatibilityMode`, DB version 6 with migration; `startInCompatibilityMode(key)`; Custom preset while compatibility mode is on; picking a preset or Reset turns it off.
+- **App:** `GameProblemScreen` + `GameProblemViewModel` (design 18): badge, title, explanation, error card, Try compatibility mode, Copy error details, Report (Coming soon); `GameProblemRoute`; `NineKeyActivity` opens it when a game fails; Code and AlertCircle icons.
+
+### Checked (new emulator NineKey_Test_API36, Android 16, Pixel 7 size)
+Small test games were built for this: Orbit Test (uses a 3D class the core doesn't have), Stop Test (crashes 4 s after starting), Calm Test (runs normally).
+- Orbit Test → "Orbit Test couldn't start", 3D sentence, error card, all three buttons.
+- Try compatibility mode → config written (software, 240×320, no parallel drawing, no filter) → the game failed again → "already on and didn't help", no button; Back → Game details showing Custom and the sheet text; Reset → back to Auto and OpenGL.
+- Stop Test → its screen showed, then "Stop Test stopped" with the "while it was running" sentence.
+- Copy error details → clipboard shows "NineKey 0.1.0-spike / Game: Stop Test (Stop Test)…".
+- Load error (Stop Test's installed manifest emptied on purpose, then put back) → "Stop Test couldn't start", "This file doesn't contain a game NineKey can start.", "Exception: No MIDlets found", no compatibility button.
+- Fixed while testing: "Coming soon" under the Report button was cut off; the load-error summary showed "java.lang." in front.
+- Calm Test: plays, pause menu, Exit game → back to Game details with no problem screen.
+
+**Open points**
+- The DB upgrade 5→6 wasn't tried on an existing database (the emulator was new); the phone has a version 5 database.
+- Not tried on a real game that fails (no such game at hand).
+- Cleanup on the phone: remove "Orbit Test" from NineKey and the `Download/NineKeyTest` folder (the phone was locked).
+- **Found:** the app icon (launcher, and NineKey in the system file picker) is still J2ME Loader's "JL 2ME" icon. The NineKey icon is in `docs/ninekey-icon/res` but not used by the app. This breaks the "no J2ME in the icon" guardrail.

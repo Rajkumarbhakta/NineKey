@@ -268,7 +268,11 @@ private fun presetDescription(s: GameSettings): String = when (s.preset) {
         "Smooth fills the screen and softens the edges of the pixels."
     }
     Preset.Original -> "Original fills the screen with the game’s own pixels, no smoothing."
-    Preset.Custom -> "Your own mix of settings. Pick a preset, or Reset to go back to your default preset."
+    Preset.Custom -> if (s.compatibilityMode) {
+        "Compatibility mode: safe settings for a game that couldn’t start. Pick a preset, or Reset, to turn it off."
+    } else {
+        "Your own mix of settings. Pick a preset, or Reset to go back to your default preset."
+    }
 }
 
 private fun filterLabel(s: GameSettings): String = when (s.filter) {
