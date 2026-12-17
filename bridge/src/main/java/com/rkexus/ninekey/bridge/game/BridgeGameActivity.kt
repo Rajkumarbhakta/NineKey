@@ -17,6 +17,7 @@ import com.rkexus.ninekey.bridge.GameFailure
 import com.rkexus.ninekey.bridge.GameFailure.Companion.putInto
 import com.rkexus.ninekey.bridge.HdGraphics
 import com.rkexus.ninekey.bridge.SCALEFX_SCALE
+import com.rkexus.ninekey.bridge.aiModelFile
 import com.rkexus.ninekey.bridge.readHdGraphics
 import com.rkexus.ninekey.bridge.scaleFxUpscale
 import java.io.File
@@ -109,7 +110,7 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
 
     /**
      * HD graphics (game settings): the game is drawn at 3× inside the core, its art upscaled
-     * once as it loads, with ScaleFX (Pixel-art HD) or the AI model (AI HD). Read once here, so a
+     * once as it loads, with ScaleFX (Pixel-art HD) or an AI model (AI HD, AI HD Quality). Read once here, so a
      * change applies on the next start. AI HD falls back to ScaleFX when the GPU can't run it.
      */
     private fun applyHdSprites() {
@@ -119,22 +120,35 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
             Image.setHd(1, null)
             return
         }
-        val ai = if (hd == HdGraphics.Ai) AiUpscaler(applicationContext) else null
+        // A downloaded model that isn't on the phone any more (deleted): AI HD.
+        val modelId = (hd as? HdGraphics.AiModelChoice)?.id
+        val modelFile = modelId?.let { aiModelFile(applicationContext, it) }?.takeIf { it.isFile }
+        val ai = when (hd) {
+            HdGraphics.Ai -> AiUpscaler(applicationContext)
+            is HdGraphics.AiModelChoice ->
+                if (modelFile != null) AiUpscaler(applicationContext, modelId, modelFile) else AiUpscaler(applicationContext)
+            else -> null
+        }
         val count = AtomicInteger()
         val totalMs = AtomicLong()
         var aiMade = 0
+        var aiMadeMs = 0L
         Image.setHd(SCALEFX_SCALE) { src, scale ->
             if (scale != SCALEFX_SCALE) return@setHd null
             if (ai != null) {
+                val aiStart = SystemClock.elapsedRealtime()
                 val result = ai.upscale(src)
                 if (result != null) {
                     // This picture still counts as pending until it is returned.
                     val waiting = (Image.getHdPending() - 1).coerceAtLeast(0)
-                    if (result.madeNow) aiMade++
+                    if (result.madeNow) {
+                        aiMade++
+                        aiMadeMs += SystemClock.elapsedRealtime() - aiStart
+                    }
                     aiArt.value = when {
                         waiting == 0 -> AiArt.Idle
                         result.madeNow || aiArt.value is AiArt.Making ->
-                            AiArt.Making(100 * aiMade / (aiMade + waiting))
+                            AiArt.Making(100 * aiMade / (aiMade + waiting), minutesLeft(aiMade, aiMadeMs, waiting))
                         else -> aiArt.value
                     }
                     return@setHd result.bitmap
@@ -151,7 +165,7 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
             }
             out
         }
-        Log.i(TAG, "HD sprites on (3×, $hd)")
+        Log.i(TAG, "HD sprites on (3×, $hd${if (modelId != null && modelFile == null) ", model missing: AI HD" else ""})")
     }
 
     /**
@@ -283,3 +297,16 @@ const val PORTRAIT_MENU_STRIP_DP = 48
 
 /** NineKey's Night (#0B1611), as in the app. */
 private const val STATUS_STRIP_COLOR = 0xFF0B1611.toInt()
+
+/**
+ * About how many minutes the [waiting] pictures still take, from the [made] pictures the model
+ * made in [madeMs] on this phone. Null until enough are made to tell, and when it is under a minute.
+ */
+private fun minutesLeft(made: Int, madeMs: Long, waiting: Int): Int? {
+    if (made < ETA_MIN_PICTURES || madeMs < ETA_MIN_MS) return null
+    val minutes = ((madeMs.toDouble() / made) * waiting / 60_000.0).let { kotlin.math.ceil(it).toInt() }
+    return minutes.takeIf { it >= 1 }
+}
+
+private const val ETA_MIN_PICTURES = 10
+private const val ETA_MIN_MS = 8_000L

@@ -33,7 +33,7 @@ NineKey is an emulator and a library, never a source of games. Every feature dec
 1. **No game distribution.** No built-in store, no links to download sites, no "free games" wording in the app, listing or screenshots. Users import files they already have.
 2. **Credit the base.** Keep the Apache 2.0 notices; "Based on J2ME Loader by Nikita Shakarun" appears in the README and the About screen, and JL-Mod is credited for any code ported from it.
 3. **No borrowed brands.** No "Java", "J2ME", "Nokia" or "T9" in the name, icon or store listing.
-4. **Works offline.** Everything except optional backup and community data works with no account and no network.
+4. **Works offline.** Everything except optional backup, community data and optional AI model downloads works with no account and no network. The built-in AI HD model ships inside the app.
 5. **Respect the game.** Enhancements are opt-in per game and never change gameplay; the original look is always one tap away.
 
 ## Features by release
@@ -49,6 +49,7 @@ The MVP ships the new experience on top of the existing emulator core; graphics 
 | MVP (v1.0) | Visual keypad editor: drag, resize, opacity, layout per orientation | The biggest pain point in today's apps |
 | MVP (v1.0) | Upscaling filters (xBRZ, ScaleFX) and an integer-scale option | Instant visual win on every 2D game |
 | MVP (v1.0) | In-game overlay: pause, quick settings, screenshot, exit | Basic control without leaving the game |
+| MVP (v1.0) | Crash reports and usage statistics (Firebase Crashlytics and Analytics), with a "Share crash reports and usage statistics" switch in Settings > About, on by default | Fix crashes fast and learn which games and settings matter, with the user in control |
 | v1.1 | Phone skins and LCD/CRT shaders (ported from JL-Mod) | Nostalgia and shareable screenshots |
 | v1.1 | SF2 soundfonts for MIDI music | Music closer to the original phones |
 | v1.2 | Gamepad support, haptic key presses, fast-forward and FPS cap | Comfort for long sessions |
@@ -56,6 +57,9 @@ The MVP ships the new experience on top of the existing emulator core; graphics 
 | v1.3 | Community data: compatibility reports, shared keymaps and settings presets | Network effect without hosting any game |
 | v2.0 | High-resolution 3D for M3G and Mascot Capsule games | Large jump for 3D titles |
 | v2.0 | NineKey HD: on-device AI super-resolution via LiteRT, shader fallback on weak devices | Unique feature and portfolio centrepiece |
+| v2.0 | Downloadable AI models: Settings > Storage lists optional models (name, size, speed class, credit); the user downloads or deletes any of them at any time, and each game picks one in HD graphics | Sharper models for people with fast phones, without making the app bigger |
+| v2.0 | Fast-phone support: every model carries a speed class (Fast, Heavy, For high-end phones); the in-game chip shows the minutes left, measured on the phone | Big models stay available to everyone, and nobody is surprised by a slow first start |
+| v2.x | Snapdragon NPU models: AI HD models that run on the phone's NPU (for example Qualcomm AI Hub's runtime), which is far faster than the GPU on 8 Gen 3 and 8 Elite phones | High-end phones can run big models in seconds per game; needs a Snapdragon test phone |
 
 **Not doing:** game store or catalog, cheats that edit game memory, save states (snapshotting the Java VM is high effort and fragile).
 
@@ -111,6 +115,9 @@ The bridge is the key design decision: if the UI only ever calls the bridge, the
 - **First spike (week 1):** build upstream unchanged, then launch one game from a bare Compose screen through a stub bridge. This proves the integration before any design work.
 - **Rendering:** the core's frame is drawn into a GL surface where filters run as shaders; the AI step in v2 reads the same texture, so the pipeline is built once.
 - **Quality:** a test list of 20 popular 2D and 3D games checked on three device tiers before every release; Firebase Crashlytics for crashes.
+- **Firebase (project ninekey-rkexus):** Crashlytics and Analytics, both behind one switch in Settings > About (on by default, kept by the SDKs from the next start). `google-services.json` stays out of git; the debug app has its own Firebase app (`com.rkexus.ninekey.debug`). Cloud Storage for Firebase hosts the model files and a `models/catalog.json`; its rules allow reading one file by name and nothing else, and the project is on the Blaze plan with a budget alert. Firebase ML's model downloader is not used because it shuts down on 15 June 2027.
+- **AI HD models:** the built-in model is Real-ESRGAN's compact anime model (BSD-3, 2.5 MB) and always works offline. Downloadable models share its contract (LiteRT file, 4× from 32×32 tiles, run on the GPU in a single "NineKeyHd" thread) and are listed in `catalog.json` with id, size, SHA-256, speed class and credit, so a new model needs a catalog line and an uploaded file, not an app update. A download goes to a temporary file and is kept only if its size and checksum match. Art made by a model is cached per model and deleted with it. A game set to a model that isn't on the phone uses the built-in AI HD.
+- **Model choice:** a pixel-art model must be licensed for commercial use, because NineKey Plus is paid (WTFPL, CC0, BSD and Apache are fine; most community pixel-art models are non-commercial and are left out). First candidate: PixelPerfect V4 (WTFPL, 67 MB, 16.7M parameters), the sharpest of five tested, at about 250 ms per tile on a Dimensity 6300 GPU (a game's first start takes about 8 minutes; later starts are instant). Qualcomm AI Hub's ESRGAN (Apache-2.0, same network and size) was tested and is a photo model: it runs on plain LiteRT but draws noise and jagged edges on pixel art, so it is not offered. Its value is Qualcomm's NPU speed (about 25–48 ms per 128×128 tile on 8 Gen 3 and 8 Elite), which is the target of the v2.x NPU step with a pixel-art model.
 
 ## Roadmap
 
@@ -143,7 +150,10 @@ The biggest risks are legal positioning and the old codebase; both are handled b
 | Store listing or a user review implies piracy | Play removal, and the personal account (with TooAi, GDealz and Clearbox) put at risk | Guardrails above; listing shows only homebrew or self-made test games; no download links anywhere |
 | Old core is hard to build or wrap | MVP delayed | Week-1 spike gate; fall back to JL-Mod or a thinner fork |
 | Game compatibility gaps | Bad reviews | Public compatibility list; per-game settings; credit and contribute fixes upstream |
-| AI upscaling too slow on mid-range phones | v2 headline misses | Device tiers; shader upscaling as fallback; tiny model on the 240×320 input |
+| AI upscaling too slow on mid-range phones | v2 headline misses | Device tiers; shader upscaling as fallback; tiny built-in model; heavy models are optional downloads with a speed class and a time estimate |
+| A downloadable model's licence forbids commercial use, or its source can't be checked | Plus purchase or Play listing at risk | Catalog models must be WTFPL, CC0, BSD or Apache; credit shown in the app and Licences; checked before each model is uploaded |
+| Model downloads cost more than expected | Surprise Firebase bill | Blaze budget alert; models are 67 MB each and read once per user; rules allow reading one file by name only; revisit hosting if usage grows |
+| Crash reports and statistics need to be declared | Play data-safety form rejected | Declare Crashlytics, Analytics and Cloud Storage downloads on Play's data-safety form; the Settings switch turns collection off |
 | Solo time runs out | Roadmap slips | Phases are shippable on their own; v1.x items can move freely |
 
 **Monetization (recommended):** free and fully usable, with no ads during gameplay. An optional one-time "NineKey Plus" purchase unlocks extra skin packs, NineKey HD and Drive backup, priced for the Indian market. Apache 2.0 allows a commercial fork as long as notices are kept.

@@ -9,19 +9,25 @@ import com.google.ai.edge.litert.Accelerator
 import com.google.ai.edge.litert.CompiledModel
 import com.google.ai.edge.litert.Environment
 import com.google.ai.edge.litert.TensorBuffer
+import com.rkexus.ninekey.bridge.aiModelCacheDir
 import java.io.File
 import java.security.MessageDigest
 
 /**
  * AI HD: a game's art redrawn at 3× by Real-ESRGAN's compact anime model (realesr-animevideov3,
- * BSD-3-Clause, Xintao Wang et al.) on the phone's GPU, with LiteRT. The model upscales 4× in
+ * BSD-3-Clause, Xintao Wang et al.) on the phone's GPU, with LiteRT. With a [downloaded] model
+ * file ([modelId]'s, from Settings > Storage) instead: same input and output, bigger and slower. The model upscales 4× in
  * 32×32 tiles (24×24 of the art plus 4 pixels around it); the result is reduced to 3× and saved
  * in the app's cache, keyed by the art's pixels, so later starts don't run the model at all.
  *
  * Every call comes from the core's single "NineKeyHd" thread, which also creates the model
  * (LiteRT wants one thread to own it). Never closed: the game process ends with the game.
  */
-internal class AiUpscaler(private val context: Context) {
+internal class AiUpscaler(
+    private val context: Context,
+    private val modelId: String? = null,
+    private val downloaded: File? = null,
+) {
 
     /** The upscaled art and whether the model made it now (false: from the saved copies). */
     class Result(val bitmap: Bitmap, val madeNow: Boolean)
@@ -34,7 +40,7 @@ internal class AiUpscaler(private val context: Context) {
     @Volatile var unavailable = false
         private set
 
-    private val cacheDir = File(context.cacheDir, CACHE_DIR).apply { mkdirs() }
+    private val cacheDir = File(context.cacheDir, if (modelId != null) aiModelCacheDir(modelId) else CACHE_DIR).apply { mkdirs() }
     private val input = FloatArray(TILE * TILE * 3)
 
     private var made = 0
@@ -140,7 +146,12 @@ internal class AiUpscaler(private val context: Context) {
         val start = SystemClock.elapsedRealtime()
         var created: CompiledModel? = null
         try {
-            created = CompiledModel.create(context.assets, MODEL_ASSET, CompiledModel.Options(Accelerator.GPU), environment)
+            val options = CompiledModel.Options(Accelerator.GPU)
+            created = if (downloaded != null) {
+                CompiledModel.create(downloaded.path, options, environment)
+            } else {
+                CompiledModel.create(context.assets, MODEL_ASSET, options, environment)
+            }
             inputs = created.createInputBuffers()
             outputs = created.createOutputBuffers()
             // Warm-up: the first GPU run compiles its shaders.
@@ -148,7 +159,7 @@ internal class AiUpscaler(private val context: Context) {
             created.run(inputs, outputs)
             outputs[0].readFloat()
             model = created
-            Log.i(TAG, "AI HD model ready on the GPU in ${SystemClock.elapsedRealtime() - start} ms")
+            Log.i(TAG, "AI HD${if (modelId != null) " ($modelId)" else ""} model ready on the GPU in ${SystemClock.elapsedRealtime() - start} ms")
             return true
         } catch (e: Exception) {
             Log.w(TAG, "AI HD can't run on this GPU", e)

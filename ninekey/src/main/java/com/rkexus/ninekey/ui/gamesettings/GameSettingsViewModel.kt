@@ -2,6 +2,7 @@ package com.rkexus.ninekey.ui.gamesettings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rkexus.ninekey.bridge.AiModelItem
 import com.rkexus.ninekey.bridge.Filter
 import com.rkexus.ninekey.bridge.GameSettings
 import com.rkexus.ninekey.bridge.HdGraphics
@@ -32,6 +33,10 @@ class GameSettingsViewModel @AssistedInject constructor(
     /** Null while loading, or if the game is gone. */
     val settings: StateFlow<GameSettings?> = bridge.settings(key)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Downloadable AI models; one can be picked in HD graphics once it is on the phone (Settings > Storage). */
+    val aiModels: StateFlow<List<AiModelItem>> = bridge.aiModels
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), bridge.aiModels.value)
 
     fun applyPreset(preset: Preset) {
         viewModelScope.launch { bridge.applyPreset(key, preset) }

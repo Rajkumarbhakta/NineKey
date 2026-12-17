@@ -51,10 +51,11 @@ private val nineKeyLicences = listOf(
     Licence("xBR shader", "Hyllian · MIT License", "licenses/xBR-MIT.txt"),
     Licence("ScaleFX shader", "Sp00kyFox · MIT License", "licenses/ScaleFX-MIT.txt"),
     Licence("Real-ESRGAN (AI HD model)", "Xintao Wang · BSD 3-Clause License", "licenses/Real-ESRGAN-BSD-3.txt"),
+    Licence("PixelPerfect V4 (AI HD Quality model, downloaded)", "mutin-choler · WTFPL", "licenses/PixelPerfectV4-WTFPL.txt"),
     Licence("Inter", "The Inter Project Authors · SIL Open Font License 1.1", "licenses/Inter-OFL.txt"),
     Licence("Space Grotesk", "The Space Grotesk Project Authors · SIL Open Font License 1.1", "licenses/SpaceGrotesk-OFL.txt"),
     Licence(
-        "Android Jetpack, Jetpack Compose, Material Components, Hilt, Kotlin, LiteRT",
+        "Android Jetpack, Jetpack Compose, Material Components, Hilt, Kotlin, LiteRT, Firebase",
         "Google, JetBrains · Apache License 2.0",
         "licenses/Apache-2.0.txt",
     ),

@@ -1,0 +1,12 @@
+rules_version = '2';
+
+// NineKey's Cloud Storage: the app only downloads the optional AI models.
+// Anyone may read one model file by its name; nobody can list, upload, change or delete
+// anything from an app (models are uploaded in the Firebase console).
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /models/{file} {
+      allow get: if true;
+    }
+  }
+}

@@ -2,6 +2,8 @@ package com.rkexus.ninekey.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rkexus.ninekey.Telemetry
+import com.rkexus.ninekey.bridge.AiModelItem
 import com.rkexus.ninekey.bridge.AppSettings
 import android.net.Uri
 import com.rkexus.ninekey.bridge.AppTheme
@@ -18,7 +20,10 @@ import kotlinx.coroutines.launch
 
 /** App settings: every change is saved straight away. */
 @HiltViewModel
-class SettingsViewModel @Inject constructor(private val bridge: NineKeyBridge) : ViewModel() {
+class SettingsViewModel @Inject constructor(
+    private val bridge: NineKeyBridge,
+    private val telemetry: Telemetry,
+) : ViewModel() {
 
     /** Null while loading. */
     val settings: StateFlow<AppSettings?> = bridge.appSettings
@@ -34,6 +39,24 @@ class SettingsViewModel @Inject constructor(private val bridge: NineKeyBridge) :
     fun importBackup() = bridge.importBackup()
 
     fun clearBackup() = bridge.clearBackup()
+
+    /** The downloadable AI models (Storage); a download carries on if the user leaves. */
+    val aiModels: StateFlow<List<AiModelItem>> = bridge.aiModels
+
+    init {
+        bridge.refreshAiModels()
+    }
+
+    fun downloadAiModel(id: String) = bridge.downloadAiModel(id)
+
+    fun cancelAiModel(id: String) = bridge.cancelAiModel(id)
+
+    fun deleteAiModel(id: String) = bridge.deleteAiModel(id)
+
+    /** Crash reports and usage statistics (About). */
+    val shareUsage: StateFlow<Boolean> = telemetry.enabled
+
+    fun setShareUsage(on: Boolean) = telemetry.setEnabled(on)
 
     fun setTheme(theme: AppTheme) = change { bridge.changeAppSettings(theme = theme) }
 

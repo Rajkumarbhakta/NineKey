@@ -75,7 +75,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.bridge.Filter
 import com.rkexus.ninekey.bridge.GameSettings
+import com.rkexus.ninekey.bridge.AiModelItem
+import com.rkexus.ninekey.bridge.AiModelState
 import com.rkexus.ninekey.bridge.HdGraphics
+import com.rkexus.ninekey.ui.firstStartHint
 import com.rkexus.ninekey.bridge.Preset
 import com.rkexus.ninekey.bridge.Scaling
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
@@ -98,6 +101,7 @@ fun GameSettingsSheet(
     ),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val aiModels by viewModel.aiModels.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val close: () -> Unit = {
@@ -116,6 +120,7 @@ fun GameSettingsSheet(
             GameSettingsContent(
                 title = title,
                 settings = s,
+                aiModels = aiModels,
                 onClose = close,
                 onPreset = viewModel::applyPreset,
                 onScaling = viewModel::setScaling,
@@ -135,6 +140,7 @@ private enum class Page { Main, Filter, Scaling, Hd }
 fun GameSettingsContent(
     title: String,
     settings: GameSettings,
+    aiModels: List<AiModelItem>,
     onClose: () -> Unit,
     onPreset: (Preset) -> Unit,
     onScaling: (Scaling) -> Unit,
@@ -165,7 +171,7 @@ fun GameSettingsContent(
         ) {
             when (current) {
                 Page.Main -> MainPage(
-                    title, settings, onClose, onPreset,
+                    title, settings, aiModels, onClose, onPreset,
                     onOpenFilter = { page = Page.Filter },
                     onOpenScaling = { page = Page.Scaling },
                     onVibration = onVibration,
@@ -216,11 +222,22 @@ fun GameSettingsContent(
                         Choice("Off", "The game’s own art") to HdGraphics.Off,
                         Choice("Pixel-art HD", "Smoother edges, keeping the game’s own colours") to HdGraphics.PixelArt,
                         Choice("AI HD", "Smooth, redrawn art. The first start takes a little longer") to HdGraphics.Ai,
-                    ),
+                    ) + aiModels.map { item ->
+                        val ready = item.state is AiModelState.Ready
+                        Choice(
+                            item.model.name,
+                            if (ready) {
+                                "${item.model.description}. ${item.model.speed.firstStartHint()}"
+                            } else {
+                                "${item.model.description}. Download it first in Settings › Storage"
+                            },
+                            enabled = ready,
+                        ) to (HdGraphics.AiModelChoice(item.model.id) as HdGraphics)
+                    },
                     selected = settings.hdGraphics,
                     onBack = { page = Page.Main },
                     onSelect = { onHdGraphics(it); page = Page.Main },
-                    footnote = "Changes apply the next time the game starts.",
+                    footnote = "Changes apply the next time the game starts. More AI models can be downloaded in Settings › Storage.",
                 )
             }
         }
@@ -231,6 +248,7 @@ fun GameSettingsContent(
 private fun MainPage(
     title: String,
     settings: GameSettings,
+    aiModels: List<AiModelItem>,
     onClose: () -> Unit,
     onPreset: (Preset) -> Unit,
     onOpenFilter: () -> Unit,
@@ -265,7 +283,7 @@ private fun MainPage(
         Column(Modifier.padding(vertical = 4.dp)) {
             SettingRow(NineKeyIcons.Grid, "Screen filter", filterLabel(settings), onClick = onOpenFilter)
             SettingRow(NineKeyIcons.Screen, "Scaling", scalingLabel(settings), onClick = onOpenScaling)
-            SettingRow(NineKeyIcons.Sparkle, "HD graphics", hdLabel(settings.hdGraphics), onClick = onOpenHd)
+            SettingRow(NineKeyIcons.Sparkle, "HD graphics", hdLabel(settings.hdGraphics, aiModels), onClick = onOpenHd)
             SettingRow(NineKeyIcons.Phone, "Phone skin", "Coming soon", onClick = null)
             SettingRow(NineKeyIcons.Music, "Music", "Coming soon", onClick = null)
             SwitchRow(NineKeyIcons.Vibration, "Vibration", "Short buzz on key press", settings.vibration, onVibration)
@@ -325,10 +343,13 @@ private fun scaleLabel(scale: Float): String {
     return if (tenths % 10 == 0) "${tenths / 10}×" else "${tenths / 10}.${tenths % 10}×"
 }
 
-private fun hdLabel(hd: HdGraphics): String = when (hd) {
+private fun hdLabel(hd: HdGraphics, aiModels: List<AiModelItem>): String = when (hd) {
     HdGraphics.Off -> "Off"
     HdGraphics.PixelArt -> "Pixel-art HD"
     HdGraphics.Ai -> "AI HD"
+    // A deleted model: games use AI HD until it is downloaded again.
+    is HdGraphics.AiModelChoice -> aiModels.firstOrNull { it.model.id == hd.id }
+        ?.takeIf { it.state is AiModelState.Ready }?.model?.name ?: "AI HD (model not downloaded)"
 }
 
 private fun scalingLabel(s: GameSettings): String = when (s.scaling) {

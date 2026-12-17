@@ -40,6 +40,9 @@ dependencies {
     // SPIKE (AI upscaling): LiteRT runtime bundled in the APK, with its GPU accelerator.
     implementation("com.google.ai.edge.litert:litert:2.3.0")
     implementation("com.google.ai.edge.litert:litert-gpu:2.3.0")
+    // AI HD Quality model download (Cloud Storage for Firebase; the app module holds the config)
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-storage")
 
     implementation("com.google.dagger:hilt-android:2.61")
     ksp("com.google.dagger:hilt-compiler:2.61")

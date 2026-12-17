@@ -165,14 +165,14 @@ fun GameOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (making != null) AiArtChip(making.percent)
+                    if (making != null) AiArtChip(making.percent, making.minutesLeft)
                     MenuButton(compact = true, onClick = session::pause)
                 }
             } else {
                 // Design 10: in the strip the bridge keeps above the game, so nothing covers it.
                 TopStrip(
                     title = session.title,
-                    aiArtPercent = making?.percent,
+                    aiArt = making,
                     onScreenshot = screenshot,
                     onMenu = session::pause,
                     modifier = Modifier
@@ -278,7 +278,7 @@ fun GameOverlay(
 @Composable
 private fun TopStrip(
     title: String,
-    aiArtPercent: Int?,
+    aiArt: AiArt.Making?,
     onScreenshot: () -> Unit,
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
@@ -299,7 +299,7 @@ private fun TopStrip(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (aiArtPercent != null) AiArtChip(aiArtPercent)
+        if (aiArt != null) AiArtChip(aiArt.percent, aiArt.minutesLeft)
         Surface(
             onClick = onScreenshot,
             shape = CircleShape,
@@ -322,14 +322,17 @@ private fun TopStrip(
  * on a game's first start with AI HD; the art sharpens as it's ready.
  */
 @Composable
-private fun AiArtChip(percent: Int, modifier: Modifier = Modifier) {
+private fun AiArtChip(percent: Int, minutesLeft: Int?, modifier: Modifier = Modifier) {
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = modifier
             .height(MENU_BUTTON_HEIGHT_DP.dp)
-            .semantics { contentDescription = "Making AI art, $percent percent" },
+            .semantics {
+                contentDescription = "Making AI art, $percent percent" +
+                    (minutesLeft?.let { ", about $it minutes left" } ?: "")
+            },
     ) {
         Row(
             Modifier.padding(start = 8.dp, end = 12.dp),
@@ -342,7 +345,7 @@ private fun AiArtChip(percent: Int, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.24f),
             )
-            Text("AI art $percent%", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp), maxLines = 1)
+            Text(if (minutesLeft == null) "AI art $percent%" else "$percent% · $minutesLeft min", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp), maxLines = 1)
         }
     }
 }

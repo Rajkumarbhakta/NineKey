@@ -5,6 +5,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
+    // Firebase: reads ninekey/google-services.json (not in git; one client per package name)
+    id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
 }
 
 android {
@@ -44,6 +47,11 @@ android {
 
 dependencies {
     implementation(project(":bridge"))
+
+    // Firebase: crash reports and usage statistics
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-crashlytics")
+    implementation("com.google.firebase:firebase-analytics")
     // Only so Hilt can see NineKeyApplication's superclass (the core's EmulatorApplication).
     // UI code must not import core classes; everything else goes through :bridge.
     compileOnly(project(":app"))

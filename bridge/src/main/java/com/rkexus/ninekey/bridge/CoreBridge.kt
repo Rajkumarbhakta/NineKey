@@ -179,6 +179,18 @@ internal class CoreBridge @Inject constructor(
 
     override fun clearBackup() = backups.clear()
 
+    private val aiModelDownloads by lazy { AiModelDownloads(context.applicationContext, appScope) }
+
+    override val aiModels: StateFlow<List<AiModelItem>> get() = aiModelDownloads.items
+
+    override fun refreshAiModels() = aiModelDownloads.refresh()
+
+    override fun downloadAiModel(id: String) = aiModelDownloads.download(id)
+
+    override fun cancelAiModel(id: String) = aiModelDownloads.cancel(id)
+
+    override fun deleteAiModel(id: String) = aiModelDownloads.delete(id)
+
     override suspend fun setFavourite(game: Game, favourite: Boolean) {
         metaDao.insertIfMissing(GameMeta(gameKey = game.key))
         metaDao.updateFavourite(game.key, favourite)

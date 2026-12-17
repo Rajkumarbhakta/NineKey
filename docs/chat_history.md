@@ -943,3 +943,125 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 - how much space the cache takes over many games (the system can clear it; nothing else cleans it).
 
 **Rajkumar:** "yes commit it". Committed as `3568f706` on `spike/ai-upscale` (no push).
+
+## 2026-12-17 — Session 3 (cont.): save states asked for
+
+**Rajkumar:** "add auto save game". Asked what he meant: he picked **real save states** (save and load at any moment), even though the plan lists save states under "Not doing".
+
+**Found:**
+- Games run as plain Android code: the installer converts the JAR with dx and doesn't change the game's code, and it runs in the `:midlet` process.
+- Android can't freeze and restore a running process or a thread's call stack. Console emulators can, because they emulate the whole CPU and memory; this core doesn't.
+- So the only route is record and replay:
+  - log key presses against game ticks;
+  - make time and randomness repeatable by rewriting the game's calls at install (core installer and runtime change, games re-installed);
+  - restore the game's save files as they were at launch;
+  - fast-forward without drawing to "load".
+- Load time grows with play time, and it only works for games that run the same way every time.
+
+**Waiting on Rajkumar:** whether to timebox a spike of record and replay, or do something simpler.
+- **Clarified:** Rajkumar meant J2ME Loader's in-game "Save log" button, pressed by hand, done automatically (on key press or on a timer). Checked the core: "Save log" (`MicroActivity.saveLog` → `LogUtils.writeLog`) only writes the last 500 lines of the Android system log to `log.txt` in the working folder, for bug reports. It doesn't save game progress. Games write their own saves (RMS) to `data/<game>/` as soon as the game saves, with no button. Nothing built; asked him whether progress was actually being lost.
+- **Rajkumar:** "if i press exit from the game it keeping the progress but when I exiting by the app menu the progress get lost".
+- **Checked on the emulator (Diamond Rush, level 1, no checkpoint reached):**
+  - NineKey "Exit game" → no write to `DiamondRush.1.rsr`;
+  - Home (the core's `pauseApp`) → no write;
+  - the game's own Exit → Yes → no write either.
+  - The game writes its save when a level starts (same content each time).
+- **How NineKey's exit works:** `activity.finish()` → the core's `onDestroy` → `MidletThread.destroyApp()`. That posts the End key and calls `destroyApp(true)`, with a 1 s force-kill timer, exactly like J2ME Loader's own exit dialog.
+- Couldn't reproduce yet; asked which game and what progress was lost.
+- Rajkumar tried to reproduce the lost progress on the phone (log and save-file recording running) but couldn't: "skip this". Recording stopped; nothing changed.
+- **Rajkumar asked:** is the AI model shipped with the app? Yes:
+  - the compact model is bundled in the APK (`bridge/src/main/assets/ai-hd/ai_hd_v1.tflite`, 2.5 MB);
+  - the LiteRT runtime adds about 9 MB of native code per processor type (arm64 about 9.4 MB).
+  - Alternatives (not decided): download the model on first use of AI HD, or a Play AI pack.
+- **Rajkumar's idea:** let users download AI models through Firebase (which is coming anyway). I suggested keeping the small model built in and offering extra models as optional downloads (Firebase ML model hosting), with a bake-off first. **Rajkumar:** "yes do the bake-off first".
+
+### Model bake-off (Diamond Rush sprites, desktop + phone)
+- **Licences:** most pixel-art models on OpenModelDB are CC-BY-NC or NC-SA (non-commercial), so they're out. The ones usable in an app:
+  - PixelPerfect V4 (WTFPL, ESRGAN 23 blocks, made for sprites);
+  - Skyrim Alpha (CC0; turned out to be a transparency-mask model, so it gives grey output and is dropped);
+  - StarSample 2x (CC0, same small "compact" design as today's model, trained on cartoons);
+  - MMPX (MIT, not AI, 2×).
+- **Look:**
+  - PixelPerfect V4 is the cleanest AI result: crisp edges and the game's details kept, much less "painted" than anime 6B.
+  - StarSample keeps more pixel texture than today's model, but adds some noise.
+  - Anime 6B is the smoothest and changes details most.
+  - MMPX looks almost like ScaleFX.
+- **Speed per 32×32 tile on the Mac's CPU:** compact 2.1 ms, StarSample 2.0 ms, anime 6B 34 ms, PixelPerfect V4 102 ms.
+- **On the phone (GPU, temporary build):** PixelPerfect V4 took ~250 ms per tile (100 pictures in 53 s), so Diamond Rush's first start would take about 7–8 minutes. Model: 67 MB as converted (about half that with 16-bit weights). The real model was put back and reinstalled, and the test's saved art and HD setting were removed.
+- Sheets: `bake_sprites.png`, `bake_small.png`, `bake_tiles.png` in the session scratchpad.
+
+## 2026-12-17 — Session 3 (cont.): Firebase
+- **Rajkumar** created the Firebase project `ninekey-rkexus` (google-services.json in his Downloads, for `com.rkexus.ninekey` only).
+- **His choices:**
+  - add a separate debug app `com.rkexus.ninekey.debug`;
+  - Firebase scope: Crashlytics + model downloads + Analytics;
+  - models: today's compact built in, PixelPerfect V4 as an optional "AI HD Quality" download;
+  - keep google-services.json out of git.
+- **Found before building:**
+  - Firebase ML (the model downloader) is deprecated and shuts down on 15 June 2027.
+  - Its suggested replacement, Cloud Storage for Firebase, needs the paid Blaze plan, and downloads count against usage.
+  - Google Play's own option, Play for On-device AI (on-demand "AI packs"), is free and hosted by Play. It only works for installs from Play.
+  - Asked Rajkumar which way to deliver the models.
+- **Rajkumar:** models via **Cloud Storage for Firebase** (so the project needs the Blaze plan).
+- **Done:**
+  - Registered the Android app `com.rkexus.ninekey.debug` ("NineKey (debug)") in `ninekey-rkexus` with the Firebase tools.
+  - Wrote `ninekey/google-services.json` with both apps; it's ignored by git (`.gitignore`: `google-services.json`).
+  - Added the google-services 4.6.0 and Crashlytics 3.0.8 plugins, Firebase BoM 35.3.0, `firebase-crashlytics` and `firebase-analytics` to `:ninekey`.
+  - Test crash on the emulator: Crashlytics 21.1.1 sent it ("successfully enqueued"), app status "activated". The test code was removed.
+  - The core's ACRA stays off (its signature check fails for NineKey).
+- **Rajkumar's next choices:**
+  - the AI HD Quality model is downloaded and deleted in **Settings > Storage only**; the game setting stays greyed out until it's downloaded;
+  - a "Share crash reports and usage statistics" switch, **on by default**;
+  - host the **8-bit PixelPerfect V4 (17 MB)** after checking it on the phone;
+  - **I deploy** the Storage rules (read-only `models/`) once the bucket exists.
+- **Rajkumar** chose the **full PixelPerfect V4 (64 MiB = 67 MB)**. The 8-bit version (17 MB) looked the same on his phone but was ~25 % slower (first 100 pictures 66.8 s vs 52.6 s).
+- **Built (uncommitted, branch spike/ai-upscale):**
+  - `HdGraphics.AiQuality` ("ai-quality" in the game's `ninekey-hd` file). Without the downloaded model, the game uses AI HD.
+  - `bridge/AiModels.kt`:
+    - `AiModelState` (Missing / Downloading % / Ready / Failed);
+    - `AiModelDownloads` downloads `models/ai_hd_quality_v1.tflite` from Cloud Storage with `firebase-storage` into `noBackupFilesDir/ai-models/`, via a `.part` file renamed only when complete;
+    - cancel; delete also removes the art it made (`cache/ai-hd/q1`).
+  - The bridge has `aiQualityModel`, `downloadAiQualityModel()`, `cancelAiQualityModel()` and `deleteAiQualityModel()`.
+  - `AiUpscaler(context, quality)` loads the downloaded file (`CompiledModel.create(path, …)`) and caches into `ai-hd/q1`.
+  - **Settings > Storage, "AI HD Quality" row:**
+    - Download button (asks first on mobile data);
+    - progress with a wavy indicator and a stop button;
+    - "Try again" after a failure;
+    - Delete with a confirm dialog.
+  - **Game settings > HD graphics:** a 4th choice "AI HD Quality", greyed out until downloaded ("Download it first in Settings › Storage").
+  - **Settings > About:** "Share crash reports and usage statistics" switch, on by default (`Telemetry`: Crashlytics and Analytics collection flags, which the SDKs keep).
+  - **Licences:** PixelPerfect V4 (mutin-choler, WTFPL) and Firebase.
+  - **Repo root:** `storage.rules` (only `get` on `models/{file}`, nothing else), `firebase.json`, `.firebaserc` (ninekey-rkexus).
+- **Tested:**
+  - **Emulator:** rows shown; download without a bucket ends in "Try again" (404); the switch sets the Crashlytics flag off and on; the game choice is greyed out.
+  - **Phone (model copied in by hand):** "HD sprites on (3×, AiQuality)", model ready on the GPU in 3852 ms, AI art chip, art saved in `q1`. Settings showed "67 MB", and Delete removed the model and `q1`.
+  - Phone state restored: Diamond Rush's HD file removed, no model, no cache.
+- **Waiting on Rajkumar (Firebase console):**
+  - upgrade ninekey-rkexus to Blaze;
+  - create the default Storage bucket (a US region keeps the free tier);
+  - upload `~/Downloads/ai_hd_quality_v1.tflite` to `models/`.
+  - Then I deploy `storage.rules` and test the real download.
+- **Rajkumar (2026-12-18):** "the download model option can contain multiple models, so keep that scope and the user can download or delete any model at any time", plus Qualcomm's ESRGAN page and "high-end processors can handle big models, so keep that scope also", and "add this to the plan".
+- **Answers:** test Qualcomm's ESRGAN look first; the model list comes from a **catalog file in the bucket**; fast-phone scope is **speed hints** (not hiding models).
+- **Qualcomm AI Hub ESRGAN, tested:**
+  - It is the original ESRGAN: 16.7M parameters, 63.9 MB float, 4× from 128×128 tiles, Apache-2.0 (xinntao/ESRGAN licence).
+  - The release list is public on Hugging Face; the TFLite zip (float only) runs on a plain LiteRT interpreter (Mac CPU, 13 test pictures in 19 s).
+  - On Diamond Rush's pixel art it is clearly worse than PixelPerfect V4 and AI HD: noisy, jagged edges and speckles (`bakeqc_small.png` in the scratchpad). A photo model, so it is **not offered**.
+  - Its benefit is the NPU: about 25–48 ms per 128×128 tile on Snapdragon 8 Gen 3 and 8 Elite (23 ms on a 8 Elite Gen 6), against about 250 ms per 32×32 tile for V4 on the Dimensity GPU. That goes in the plan as the later NPU step with a pixel-art model, which needs a Snapdragon phone to test.
+- **Built (uncommitted):**
+  - `HdGraphics` is now a sealed interface; `AiModelChoice(id)` is stored in the game's `ninekey-hd` file as `ai:<id>`.
+  - `AiModels.kt`:
+    - `AiModel` (id, name, description, file, bytes, sha256, speed Fast/Heavy/HighEnd, credit);
+    - the catalog is read from `models/catalog.json` in Cloud Storage and cached on the phone, with the PixelPerfect V4 entry built in for offline;
+    - per-model download, cancel and delete; a download is kept only if size and SHA-256 match;
+    - a downloaded model keeps a copy of its entry so it stays listed if the catalog drops it.
+  - **Settings > Storage** lists every model with size, speed class and credit, plus Download / progress and stop / Try again / Delete (each with its own confirm dialogs). **Game settings > HD graphics** lists every catalog model, greyed out until downloaded.
+  - **In game:** the AI art chip shows "26% · 3 min" (minutes left, from the pictures made so far, once at least 10 were made in 8 s or more).
+  - **Tested:**
+    - **Emulator:** a three-model test catalog shows the list with speed labels.
+    - **Phone:** a game with a downloaded model loads it on the GPU in 4.0 s, the chip estimate follows as the game loads more art, and Delete removes the model file and its art. The phone is back to Diamond Rush with HD off.
+- **Product Plan updated:** crash reports and statistics switch (MVP), downloadable models, fast-phone support, Snapdragon NPU step (v2.x), a Firebase section, an AI models section with the licence rule for commercial use, and three new risks. Principle 4 (works offline) now names the optional model downloads.
+- **For Rajkumar to upload in the Firebase console** (Blaze plan, default bucket, then a folder `models`):
+  - `~/Downloads/ai_hd_quality_v1.tflite`
+  - `~/Downloads/catalog.json` (one model: pixelperfect-v4)
+

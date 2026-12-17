@@ -67,8 +67,11 @@ sealed interface AiArt {
     /** Nothing to show: not AI HD, or all the art loaded so far is ready. */
     data object Idle : AiArt
 
-    /** Redrawing the game's art: [percent] of what the game has loaded so far. */
-    data class Making(val percent: Int) : AiArt
+    /**
+     * Redrawing the game's art: [percent] of what the game has loaded so far, and about how
+     * many [minutesLeft] that takes on this phone (null until enough pictures are made to tell).
+     */
+    data class Making(val percent: Int, val minutesLeft: Int? = null) : AiArt
 
     /** This phone's GPU can't run the AI model: the game uses Pixel-art HD instead. */
     data object Unavailable : AiArt

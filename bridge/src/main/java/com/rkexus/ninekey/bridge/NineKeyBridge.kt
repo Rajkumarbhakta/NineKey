@@ -56,6 +56,20 @@ interface NineKeyBridge {
     /** Forgets a finished backup task, or a read backup the user didn't import. */
     fun clearBackup()
 
+    /** The downloadable AI HD models (Settings > Storage) and whether each is on this phone. */
+    val aiModels: StateFlow<List<AiModelItem>>
+
+    /** Asks NineKey's bucket for the current model list; [aiModels] updates when it arrives. */
+    fun refreshAiModels()
+
+    /** Starts downloading a model; it carries on if the user leaves the screen. */
+    fun downloadAiModel(id: String)
+
+    fun cancelAiModel(id: String)
+
+    /** Deletes a model and the art it made; games set to it use AI HD. */
+    fun deleteAiModel(id: String)
+
     suspend fun setFavourite(game: Game, favourite: Boolean)
 
     /**
