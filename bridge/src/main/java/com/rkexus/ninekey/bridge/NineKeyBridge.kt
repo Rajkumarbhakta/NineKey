@@ -98,6 +98,7 @@ interface NineKeyBridge {
         filter: Filter? = null,
         vibration: Boolean? = null,
         showFrameRate: Boolean? = null,
+        hdGraphics: Boolean? = null,
     )
 
     /**

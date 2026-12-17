@@ -91,6 +91,7 @@ object NineKeyIcons {
     val TextSize = icon("TextSize", "M3 19l5-13 5 13M4.9 14h6.2", "M14 19l3.5-8 3.5 8M15.3 16h4.4")
     val Code = icon("Code", "M8 8l-4 4 4 4M16 8l4 4-4 4")
     /** Frame rate: a gauge with its needle. */
+    val Sparkle = icon("Sparkle", "M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z", "M19 3v4M17 5h4")
     val Gauge = icon("Gauge", "M4.2 17A9 9 0 1 1 19.8 17", "M12 14l4-5", circle(12f, 14f, 1.5f), filled = setOf(2))
     val AlertCircle = icon("AlertCircle", circle(12f, 12f, 9f), "M12 7v6M12 16.5v.5")
 }

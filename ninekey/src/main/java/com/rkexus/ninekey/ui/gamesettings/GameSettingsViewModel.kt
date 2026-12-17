@@ -52,6 +52,10 @@ class GameSettingsViewModel @AssistedInject constructor(
         viewModelScope.launch { bridge.changeSettings(key, showFrameRate = on) }
     }
 
+    fun setHdGraphics(on: Boolean) {
+        viewModelScope.launch { bridge.changeSettings(key, hdGraphics = on) }
+    }
+
     /** Back to App settings' default preset. Vibration is not part of a preset and stays as it is. */
     fun reset() {
         viewModelScope.launch { bridge.resetSettings(key) }

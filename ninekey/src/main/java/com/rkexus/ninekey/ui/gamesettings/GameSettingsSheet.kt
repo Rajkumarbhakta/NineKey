@@ -121,6 +121,7 @@ fun GameSettingsSheet(
                 onFilter = viewModel::setFilter,
                 onVibration = viewModel::setVibration,
                 onShowFrameRate = viewModel::setShowFrameRate,
+                onHdGraphics = viewModel::setHdGraphics,
                 onReset = viewModel::reset,
             )
         }
@@ -139,6 +140,7 @@ fun GameSettingsContent(
     onFilter: (Filter) -> Unit,
     onVibration: (Boolean) -> Unit,
     onShowFrameRate: (Boolean) -> Unit,
+    onHdGraphics: (Boolean) -> Unit,
     onReset: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf(Page.Main) }
@@ -167,6 +169,7 @@ fun GameSettingsContent(
                     onOpenScaling = { page = Page.Scaling },
                     onVibration = onVibration,
                     onShowFrameRate = onShowFrameRate,
+                    onHdGraphics = onHdGraphics,
                     onReset = onReset,
                 )
                 Page.Filter -> ChoicePage(
@@ -221,6 +224,7 @@ private fun MainPage(
     onOpenScaling: () -> Unit,
     onVibration: (Boolean) -> Unit,
     onShowFrameRate: (Boolean) -> Unit,
+    onHdGraphics: (Boolean) -> Unit,
     onReset: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -248,6 +252,7 @@ private fun MainPage(
         Column(Modifier.padding(vertical = 4.dp)) {
             SettingRow(NineKeyIcons.Grid, "Screen filter", filterLabel(settings), onClick = onOpenFilter)
             SettingRow(NineKeyIcons.Screen, "Scaling", scalingLabel(settings), onClick = onOpenScaling)
+            SwitchRow(NineKeyIcons.Sparkle, "HD graphics", "Sharper art from next start", settings.hdGraphics, onHdGraphics)
             SettingRow(NineKeyIcons.Phone, "Phone skin", "Coming soon", onClick = null)
             SettingRow(NineKeyIcons.Music, "Music", "Coming soon", onClick = null)
             SwitchRow(NineKeyIcons.Vibration, "Vibration", "Short buzz on key press", settings.vibration, onVibration)

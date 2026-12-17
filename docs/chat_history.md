@@ -797,3 +797,22 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
   - whether HD gets a real setting instead of the file switch;
   - what to do about the tile seams;
   - whether `CLAUDE.md` should list the core exceptions (ScaleFX hook, HD sprites).
+
+### HD graphics switch in game settings (committed)
+**Rajkumar:** "add the HD switch in game settings".
+- **Built:**
+  - Game settings sheet: a new row under Scaling, "HD graphics", subtitle "Sharper art from next start", with a new sparkle icon (`NineKeyIcons.Sparkle`). It's in the sheet everywhere it opens (game details and in game).
+  - Bridge: `GameSettings.hdGraphics` and `changeSettings(hdGraphics = …)`.
+  - The setting is still stored as the `ninekey-hd` file in the game's settings folder (`HdGraphics.kt`, bridge only), because the game process reads it the moment it starts. The sheet never deals with the file.
+- **Decided by me** (tell me to change any):
+  - the name "HD graphics";
+  - the place under Scaling, with the other picture settings;
+  - it applies on the next start (the game's art is already loaded by then);
+  - Reset and presets leave it as it is, like Vibration;
+  - it isn't greyed out for any game (3D games may not work with it; not checked).
+- **Checked (R9ZY30X6A8H, Diamond Rush):**
+  - the row fits on one line;
+  - switching on from game details creates the setting, and the next start runs in HD (title screen at 3×);
+  - switching off from Game settings inside the game removes it; the running game stays HD until it restarts;
+  - the next start is without HD (only the ScaleFX filter runs).
+- Phone left with HD off and the counter off.

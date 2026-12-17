@@ -16,6 +16,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.rkexus.ninekey.bridge.GameFailure
 import com.rkexus.ninekey.bridge.GameFailure.Companion.putInto
 import com.rkexus.ninekey.bridge.SCALEFX_SCALE
+import com.rkexus.ninekey.bridge.hdGraphicsFile
 import com.rkexus.ninekey.bridge.scaleFxUpscale
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -100,12 +101,12 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
     }
 
     /**
-     * HD sprites (spike): a game with a `ninekey-hd` file in its settings folder is drawn at 3×
-     * inside the core, its artwork upscaled once with ScaleFX as it loads.
+     * HD graphics (the game settings switch): the game is drawn at 3× inside the core, its art
+     * upscaled once with ScaleFX as it loads. Read once here, so a change applies on the next start.
      */
     private fun applyHdSprites() {
         val key = gameKey()
-        val on = key.isNotEmpty() && File(File(Config.getConfigsDir(), key), "ninekey-hd").isFile
+        val on = key.isNotEmpty() && hdGraphicsFile(File(Config.getConfigsDir(), key)).isFile
         if (!on) {
             Image.setHd(1, null)
             return
