@@ -18,3 +18,6 @@ val TopLevelRoutes: Set<NavKey> = setOf(LibraryRoute, FavouritesRoute, SettingsR
 
 /** Design 12 for one game, opened from its page; [iconPath] fills the preview where the game sits. */
 @Serializable data class KeypadEditorRoute(val key: String, val iconPath: String?) : NavKey
+
+/** Designs 02, 03: the running import and its result; covers the bottom bar. */
+@Serializable data object ImportRoute : NavKey

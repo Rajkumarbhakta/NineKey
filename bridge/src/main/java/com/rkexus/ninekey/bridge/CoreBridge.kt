@@ -1,6 +1,11 @@
 package com.rkexus.ninekey.bridge
 
 import android.content.Context
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import com.rkexus.ninekey.bridge.data.GameFileDao
+import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -57,8 +62,6 @@ import ru.playsoftware.j2meloader.config.ProfilesManager
 import ru.playsoftware.j2meloader.config.ShaderInfo
 import ru.playsoftware.j2meloader.util.Constants
 import ru.playsoftware.j2meloader.util.FileUtils
-import ru.woesss.j2me.installer.BatchInstallerDialog
-import ru.woesss.j2me.installer.InstallerDialog
 import ru.woesss.j2me.jar.Descriptor
 
 /**
@@ -72,10 +75,18 @@ internal class CoreBridge @Inject constructor(
     @ApplicationContext private val context: Context,
     private val metaDao: GameMetaDao,
     private val keypadDao: KeypadLayoutDao,
+    private val fileDao: GameFileDao,
     @GameActivityClass private val gameActivity: Class<out BridgeGameActivity>,
 ) : NineKeyBridge {
 
     private val host = MutableStateFlow<FragmentActivity?>(null)
+
+    /** Lives as long as the app: imports carry on while the user browses. */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val importer by lazy {
+        GameImporter(context.applicationContext as Application, metaDao, fileDao, appScope) { latestApps }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val coreApps: Flow<List<AppItem>> = host.flatMapLatest { activity ->
@@ -102,20 +113,27 @@ internal class CoreBridge @Inject constructor(
         if (FileUtils.initWorkDir(dir)) model.onWorkDirReady()
         host.value = activity
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+            // Another NineKey window (e.g. opened by sharing a file) may have taken over.
+            override fun onResume(owner: LifecycleOwner) {
+                host.value = activity
+            }
+
             override fun onDestroy(owner: LifecycleOwner) {
                 if (host.value === activity) host.value = null
             }
         })
     }
 
+    override val importRun: StateFlow<ImportRun?> get() = importer.run
+
     override fun importGames(uris: List<Uri>) {
         val activity = host.value ?: return
-        when (uris.size) {
-            0 -> Unit
-            1 -> InstallerDialog.newInstance(uris[0]).show(activity.supportFragmentManager, "installer")
-            else -> BatchInstallerDialog.newInstance(uris).show(activity.supportFragmentManager, "installer")
-        }
+        importer.start(uris, ViewModelProvider(activity)[AppListModel::class.java].appRepository)
     }
+
+    override fun stopImport() = importer.stop()
+
+    override fun clearImport() = importer.clear()
 
     override fun importFolder(treeUri: Uri): Int {
         val activity = host.value ?: return 0
@@ -131,7 +149,7 @@ internal class CoreBridge @Inject constructor(
         )?.use { c ->
             while (c.moveToNext()) {
                 val name = c.getString(1) ?: continue
-                if (name.substringAfterLast('.', "").lowercase() in GAME_EXTENSIONS) {
+                if (name.substringAfterLast('.', "").lowercase() in GameImporter.GAME_EXTENSIONS) {
                     uris += DocumentsContract.buildDocumentUriUsingTree(treeUri, c.getString(0))
                 }
             }
@@ -372,6 +390,7 @@ internal class CoreBridge @Inject constructor(
         }
         metaDao.delete(game.key)
         keypadDao.deleteAll(game.key)
+        fileDao.delete(game.key)
         val activity = host.value
         if (app != null && activity != null) {
             ViewModelProvider(activity)[AppListModel::class.java].appRepository.delete(app)
@@ -414,8 +433,6 @@ internal class CoreBridge @Inject constructor(
     }
 
     private companion object {
-        val GAME_EXTENSIONS = setOf("jar", "jad", "kjx")
-
         /** The core's grey around the game, and NineKey's Night (design 10) that replaces it. */
         const val CORE_BACKGROUND = 0xD0D0D0
         const val NIGHT_BACKGROUND = 0x0B1611

@@ -1,6 +1,7 @@
 package com.rkexus.ninekey
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -8,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.SnackbarHostState
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.ui.NineKeyApp
@@ -18,8 +20,9 @@ import javax.inject.Inject
 import kotlinx.coroutines.launch
 
 /**
- * The single NineKey activity. AppCompatActivity (not ComponentActivity) because the
- * core's installer is still a DialogFragment shown through the bridge.
+ * The single NineKey activity. A FragmentActivity (AppCompat) because the core's game list
+ * lives in an activity-scoped ViewModel the bridge reaches through it. Also opened by other
+ * apps: sharing a JAR/JAD file, or "Open with" in a file manager, imports it.
  */
 @AndroidEntryPoint
 class NineKeyActivity : AppCompatActivity() {
@@ -54,12 +57,33 @@ class NineKeyActivity : AppCompatActivity() {
                 NineKeyApp(appActions, snackbar)
             }
         }
-        if (savedInstanceState == null) handleShortcut(intent)
+        if (savedInstanceState == null) {
+            handleShortcut(intent)
+            handleIncomingFiles(intent)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleShortcut(intent)
+        handleIncomingFiles(intent)
+    }
+
+    /** Files shared to NineKey or opened with it: straight into the import (design 02). */
+    private fun handleIncomingFiles(intent: Intent) {
+        val uris = when (intent.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+            Intent.ACTION_SEND_MULTIPLE ->
+                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            else -> return
+        }
+        intent.action = null // don't import again on recreation
+        if (uris.isEmpty()) {
+            lifecycleScope.launch { snackbar.showSnackbar("Nothing to import") }
+        } else {
+            bridge.importGames(uris)
+        }
     }
 
     /** Home-screen shortcut: start the game straight away; the library stays underneath. */

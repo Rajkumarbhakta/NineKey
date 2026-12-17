@@ -361,3 +361,40 @@ A running log of every working session with Claude. Read this before starting a 
 - Holding a key repeats via the core's "key repeated" call; FIFA's menu ignores repeats (same as with the core's keypad).
 - No screen yet to edit the **shared** default layout (would fit in App settings later).
 - Games that need the core's extra keys (A/B/C/D, menu keys) have no key on NineKey's keypad yet.
+
+**Committed:** NineKey keypad + keypad editor `56c90c14` (on `spike/bridge`, no push).
+
+## 2026-12-16 — Session 2 (cont.): Import flow
+
+**Asked:** "what's next in the plan?" → Import (designs 02/03). "build the import flow next".
+
+**Rajkumar decided**
+- **Duplicates: skip same, update newer.** The exact same file (same SHA-256) is skipped as "already in your library". The same game in a different file or version is installed over the old one, keeping saves, settings and keypad, and is listed as "Updated".
+- **Hide: snackbar when done.** The import keeps going; the Library shows an "Importing x of y" bar above the bottom nav; when it finishes a snackbar ("N games added · See result") opens the result screen.
+- **From other apps: Share + Open with,** for JAR/JAD file types only (not every file).
+- **JAD with an internet link: never download.** Skipped with "points to a download. Import the JAR file instead."
+
+**Decided by me (tell me if you want otherwise)**
+- Within one import, JADs are handled before JARs, so a JAD+JAR pair installs once (the JAR shows "Used with X.jad").
+- A shared file with no readable name is recognised by its content (zip / KJX / text with `MIDlet-`).
+- The importing screen switches to the result about 0.7 s after the last file; "See result" is greyed out until then.
+- Back while importing = Hide. X = stop after the file in progress; the rest are marked Stopped.
+- The core's installer is driven by a small bridge-side Java adapter (`NineKeyInstallerAccess`) placed in the core's package so it can reach the package-private steps; the core itself is unchanged.
+- Fingerprints for games installed before this change are worked out once from their `res.jar`.
+- Sharing opens NineKey inside the sharing app's task (standard launch mode), like most "open with" handlers.
+
+### Built
+- **Bridge:** `Import.kt` (`ImportRun`, `ImportFile`, `ImportState`, `SkipReason`, `ImportedGame`); `GameImporter` (background queue, one file at a time, append to a running import, stop/clear, duplicate check, JAD→JAR matching); Room table `game_file` (game key → SHA-256) + DAO + **migration 3→4**; `NineKeyBridge.importRun/importGames/stopImport/clearImport`; removing a game deletes its fingerprint; the core's installer dialogs are no longer used.
+- **App:** `ui/importing/ImportScreen.kt` + `ImportViewModel.kt`: design 02 (title, big "x of y" counter, wavy progress, file list with per-file status and loading indicator, Hide / See result) and design 03 (SoftBurst badge, "N games added / updated", explanation, "N files skipped" card with reasons, icon row, Go to library / Import more). `ImportRoute`; Library progress bar + finish snackbar; share / open-with handling in `NineKeyActivity`; manifest intent filters for `application/java-archive`, `application/x-java-archive`, `text/vnd.sun.j2me.app-descriptor`.
+
+### Checked (phone R9ZY30X6A8H)
+- Picker, 5 files: new game → Added; Diamond Rush with an extra file inside → Updated; exact copy → Already in your library; readme.txt → not a JAR or JAD; JAD with an internet link → points to a download. Result screen and Go to library correct.
+- Share from the Files app: NineKey appears in the share sheet; Hide during the import → Library bar "Importing 0 of 1" → snackbar "1 game updated · See result" → Game details. Diamond Rush is back on its original file.
+- X during a 2-file import: first game added, second Stopped; snackbar "Import stopped · 1 game added"; result says "The import was stopped before the rest."
+- Import more opens the picker. DB upgrade 3→4 worked; no crashes. Test games removed and test files deleted afterwards.
+
+**Open points**
+- Not yet checked: a real JAD+JAR pair, folder import, landscape.
+- Files the phone shares through MediaStore from the shell can't be read (test limit only, now reported as "couldn't be read").
+- Sizes in the list use KB = 1024, the system's Files app shows kB = 1000 (297 KB vs 304 kB).
+- On small screens the icon row on the result screen sits below the fold when the skipped card is long.

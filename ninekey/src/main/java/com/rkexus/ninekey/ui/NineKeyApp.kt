@@ -1,5 +1,29 @@
 package com.rkexus.ninekey.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rkexus.ninekey.bridge.ImportRun
+import com.rkexus.ninekey.navigation.ImportRoute
+import com.rkexus.ninekey.ui.importing.ImportScreen
+import com.rkexus.ninekey.ui.importing.ImportViewModel
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
@@ -49,10 +73,13 @@ private val Tabs = listOf(
 
 /** App frame: bottom navigation on the three tabs; sub-screens (Search, Game details) cover it. */
 @Composable
-fun NineKeyApp(appActions: AppActions, snackbarHostState: androidx.compose.material3.SnackbarHostState) {
+fun NineKeyApp(appActions: AppActions, snackbarHostState: SnackbarHostState) {
     val navState = rememberNavigationState(LibraryRoute, TopLevelRoutes)
     val navigator = remember(navState) { Navigator(navState) }
     val showBar = navState.currentKey in TopLevelRoutes
+    val importViewModel: ImportViewModel = hiltViewModel()
+    val importRun by importViewModel.run.collectAsStateWithLifecycle()
+    ImportFollower(importRun, navState.currentKey == ImportRoute, snackbarHostState, navigator, importViewModel::clear)
 
     CompositionLocalProvider(
         LocalAppActions provides appActions,
@@ -64,7 +91,11 @@ fun NineKeyApp(appActions: AppActions, snackbarHostState: androidx.compose.mater
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
-                if (showBar) {
+                if (showBar) Column {
+                    val run = importRun
+                    if (run != null && !run.finished) {
+                        ImportProgressBar(run, onClick = { navigator.navigate(ImportRoute) })
+                    }
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                         Tabs.forEach { tab ->
                             val selected = navState.topLevelRoute == tab.route
@@ -125,10 +156,88 @@ fun NineKeyApp(appActions: AppActions, snackbarHostState: androidx.compose.mater
                             KeypadEditor(gameKey = it.key, iconPath = it.iconPath, preview = null, onClose = navigator::goBack)
                         }
                         entry<SettingsRoute> { SettingsScreen() }
+                        entry<ImportRoute> {
+                            ImportScreen(
+                                onHide = navigator::goBack,
+                                onGoToLibrary = {
+                                    navigator.goBack()
+                                    navigator.navigate(LibraryRoute)
+                                },
+                            )
+                        }
                     },
                 ),
                 onBack = navigator::goBack,
                 modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            )
+        }
+    }
+}
+
+/**
+ * Follows the import the bridge runs: opens the Importing screen when a new one starts, and
+ * when one finishes while that screen is hidden, offers its result in a snackbar.
+ */
+@Composable
+private fun ImportFollower(
+    run: ImportRun?,
+    onImportScreen: Boolean,
+    snackbar: SnackbarHostState,
+    navigator: Navigator,
+    clear: () -> Unit,
+) {
+    var openedRun by rememberSaveable { mutableStateOf<Long?>(null) }
+    var reportedRun by rememberSaveable { mutableStateOf<Long?>(null) }
+    LaunchedEffect(run?.id) {
+        val r = run ?: return@LaunchedEffect
+        // A new import always opens its screen, even one that finished at once.
+        if (r.id != openedRun && r.id != reportedRun) {
+            openedRun = r.id
+            if (!onImportScreen) navigator.navigate(ImportRoute)
+        }
+    }
+    val finishedHidden = run != null && run.finished && !onImportScreen
+    LaunchedEffect(run?.id, finishedHidden) {
+        val r = run ?: return@LaunchedEffect
+        if (!finishedHidden || r.id == reportedRun) return@LaunchedEffect
+        reportedRun = r.id
+        val games = r.addedCount + r.updatedCount
+        val message = when {
+            r.stopped -> if (games > 0) "Import stopped \u00b7 ${countText(games)} added" else "Import stopped"
+            r.addedCount > 0 -> "${countText(r.addedCount)} added"
+            r.updatedCount > 0 -> "${countText(r.updatedCount)} updated"
+            else -> "No games added"
+        }
+        val result = snackbar.showSnackbar(message, actionLabel = "See result", duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) navigator.navigate(ImportRoute) else clear()
+    }
+}
+
+private fun countText(n: Int) = if (n == 1) "1 game" else "$n games"
+
+/** After Hide: "Importing 3 of 6" with a small progress line, above the navigation bar. Tap to open. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ImportProgressBar(run: ImportRun, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                "Importing ${run.doneCount} of ${run.files.size}",
+                style = MaterialTheme.typography.labelMedium,
+            )
+            LinearWavyProgressIndicator(
+                progress = { if (run.files.isEmpty()) 0f else run.doneCount.toFloat() / run.files.size },
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier.weight(1f),
             )
         }
     }

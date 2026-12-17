@@ -6,12 +6,12 @@ import androidx.fragment.app.FragmentActivity
 import com.rkexus.ninekey.bridge.game.BridgeGameActivity
 import com.rkexus.ninekey.bridge.game.GameSession
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The single entry point from the NineKey UI into the emulator core.
  *
- * Import and launch still use the core's own screens (installer dialog, first-launch
- * settings); NineKey replaces those in later steps.
+ * Import and play use NineKey's own screens; the core's installer and game runtime do the work.
  */
 interface NineKeyBridge {
     /** Installed games with NineKey's data; emits whenever either changes. */
@@ -23,11 +23,23 @@ interface NineKeyBridge {
      */
     fun attach(activity: FragmentActivity)
 
-    /** Imports JAR/JAD files the user picked (one or many). */
+    /** The current or last import (designs 02, 03); null when there is none to show. */
+    val importRun: StateFlow<ImportRun?>
+
+    /**
+     * Imports files the user picked or shared, in the background. Joins a running import.
+     * Same file again is skipped; another file of an installed game updates it.
+     */
     fun importGames(uris: List<Uri>)
 
     /** Imports every JAR/JAD/KJX file directly inside a folder the user picked. Returns how many were found. */
     fun importFolder(treeUri: Uri): Int
+
+    /** Stops the running import after the file being installed now. */
+    fun stopImport()
+
+    /** Forgets a finished import once its result was seen. */
+    fun clearImport()
 
     suspend fun setFavourite(game: Game, favourite: Boolean)
 
