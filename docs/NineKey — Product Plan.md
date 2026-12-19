@@ -48,7 +48,7 @@ The MVP ships the new experience on top of the existing emulator core; graphics 
 | MVP (v1.0) | Per-game settings as a bottom sheet with presets (Auto, Sharp, Smooth, Original) | Replaces long preference screens |
 | MVP (v1.0) | Per-game **Internet access** switch, **off by default** for every game (Game settings, shown on the details page) | Old games can open connections on their own; the player decides which ones may go online |
 | MVP (v1.0) | Visual keypad editor: drag, resize, opacity, layout per orientation | The biggest pain point in today's apps |
-| MVP (v1.0) | D-pad only / Number pad only fills the screen under the game (portrait) | Big, easy-to-hit keys when the player only needs one pad |
+| MVP (v1.0) | D-pad only / Number pad only fills the screen under the game (portrait); in a short window (pop-up) the game picture gets smaller so the pad keeps at least 200dp | Big, easy-to-hit keys when the player only needs one pad |
 | MVP (v1.0) | Upscaling filters (xBRZ, ScaleFX) and an integer-scale option | Instant visual win on every 2D game |
 | MVP (v1.0) | In-game overlay: pause, quick settings, screenshot, exit | Basic control without leaving the game |
 | MVP (v1.0) | Game screens (text input, forms, lists, alerts) shown as a NineKey bottom sheet over the dimmed game, with the game's own commands as buttons | The old core dialogs were hard to read and broke the look |

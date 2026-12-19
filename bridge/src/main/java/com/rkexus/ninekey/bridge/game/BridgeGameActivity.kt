@@ -89,13 +89,27 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
     private fun applyMenuStrip() {
         val container = binding?.displayableContainer ?: return
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-        val strip = if (portrait) (PORTRAIT_MENU_STRIP_DP * resources.displayMetrics.density).roundToInt() else 0
+        val density = resources.displayMetrics.density
+        val strip = if (portrait) (PORTRAIT_MENU_STRIP_DP * density).roundToInt() else 0
+        val below = if (portrait) (roomBelowGameDp * density).roundToInt() else 0
         val params = container.layoutParams as ViewGroup.MarginLayoutParams
-        if (params.topMargin != strip) {
+        if (params.topMargin != strip || params.bottomMargin != below) {
             params.topMargin = strip
+            params.bottomMargin = below
             container.layoutParams = params
         }
     }
+
+    /**
+     * Room kept free under the game in portrait (dp), so a D-pad or number pad that fills the
+     * space under the game fits in a short window; a fitted picture gets smaller to leave it.
+     */
+    internal var roomBelowGameDp: Float = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            applyMenuStrip()
+        }
 
     /**
      * The core draws its own extras (the frame-rate counter) on an overlay placed where it

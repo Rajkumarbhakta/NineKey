@@ -65,6 +65,12 @@ interface GameSession {
     /** The game's screen as it looks now (for the keypad editor's preview), or null. */
     suspend fun snapshot(): Bitmap?
 
+    /**
+     * Keeps [dp] free at the bottom of the screen in portrait (0 for none): the game's picture,
+     * when fitted, gets smaller to leave it, for a pad that fills the space under the game.
+     */
+    fun keepRoomBelowGame(dp: Float)
+
     /** Presses a key in the game (from NineKey's keypad); held keys repeat like the core's keypad. */
     fun pressKey(key: GameKey)
 

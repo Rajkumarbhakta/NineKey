@@ -20,6 +20,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import com.rkexus.ninekey.bridge.GameKey
+import com.rkexus.ninekey.bridge.wholeScaleThatFits
 import com.rkexus.ninekey.bridge.data.GameMetaDao
 import java.io.File
 import java.text.SimpleDateFormat
@@ -192,7 +193,7 @@ internal class CoreGameSession(
         if (picture == appliedPicture) return false
         appliedPicture = picture
         // Same as the core's MicroLoader.applyConfiguration does at start.
-        Canvas.setScale(profile.screenGravity, profile.screenScaleType, profile.screenScaleRatio)
+        applyScale(profile)
         Canvas.setFilterBitmap(profile.screenFilter)
         profile.shader?.dir = Config.getEmulatorDir() + Config.SHADERS_DIR
         Canvas.setShaderFilter(profile.shader)
@@ -376,6 +377,38 @@ internal class CoreGameSession(
 
     /** A key held down right now: its repeat timer and when it went down. */
     private class HeldKey(val repeat: Runnable, val since: Long)
+
+    /** Room kept free under the game in portrait (dp); see [keepRoomBelowGame]. */
+    private var roomBelowGameDp = 0f
+
+    override fun keepRoomBelowGame(dp: Float) {
+        main.post {
+            if (roomBelowGameDp == dp) return@post
+            roomBelowGameDp = dp
+            // The scale first: the core reads it again when the margin below resizes its surface.
+            loadProfile()?.let(::applyScale)
+            activity.roomBelowGameDp = dp
+        }
+    }
+
+    /**
+     * Hands the core [profile]'s scale. While room is kept under the game, a whole-number scale
+     * drops to the biggest one at which the picture fits above that room (a fitted picture
+     * shrinks by itself).
+     */
+    private fun applyScale(profile: ProfileModel) {
+        var ratio = profile.screenScaleRatio
+        val screen = _gameScreen.value
+        val frame = activity.binding?.displayableContainer?.parent as? View
+        if (profile.screenScaleType == 0 && ratio > 100 && roomBelowGameDp > 0f && screen != null && frame != null) {
+            val density = activity.resources.displayMetrics.density
+            val roomW = (frame.width - frame.paddingLeft - frame.paddingRight).toFloat()
+            val roomH = frame.height - frame.paddingTop - frame.paddingBottom -
+                (PORTRAIT_MENU_STRIP_DP + roomBelowGameDp) * density
+            ratio = wholeScaleThatFits(ratio / 100, roomW, roomH, screen.width, screen.height) * 100
+        }
+        Canvas.setScale(profile.screenGravity, profile.screenScaleType, ratio)
+    }
 
     /** Keys held down right now. A key stays here until its release has been sent. */
     private val heldKeys = mutableMapOf<GameKey, HeldKey>()

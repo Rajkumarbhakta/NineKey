@@ -1121,3 +1121,18 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 - **Rajkumar:** "commit this". Committed Session 4's work on `spike/ai-upscale` (no push): JAD import fix and `URL-OPERATOR="0"` default, game screens as NineKey bottom sheets (`GameForm`, `NineKeyScreens`, `GameFormSheet`), AI HD for `drawRGB` pictures (`HdPixelCache`), Pixel-art for pieces up to 16 px, the 120 ms key hold, and joining pieces before AI upscaling (`PieceJoiner`, `Image.HdDraws`).
 - Left out of the commit: `.DS_Store` files, `ninekey/release/` (build outputs), `gradle/gradle-daemon-jvm.properties` (untracked since Session 1).
 - Not yet tested on the phone (emulator only).
+
+### Bugs: text box gap, number pad in a pop-up window
+- **Rajkumar (screenshots from his phone):** (1) a game's "Enter name" sheet sat at the top, under the status bar, with a black gap above the keyboard; (2) with Number pad only, Sonic was right in full screen, but in a pop-up window the number pad sat over the game.
+- **Found:**
+  - (1) The game screen is edge-to-edge with no keyboard mode, so Android panned the whole window up *and* the sheet's `imePadding` lifted it again.
+  - (2) The pop-up is shorter, so only about 80dp was left under the game (below the 96dp minimum), and NineKey fell back to the player's own layout. Reproduced on the emulator with Auto (4× whole-number).
+- **Rajkumar decided:** shrink the game to leave the pad room.
+- **Built (uncommitted):**
+  - `GameActivity` uses `windowSoftInputMode="adjustResize"`: the window stays put and only the sheet moves above the keyboard.
+  - `KeypadFill`: `MIN_FILL_ROOM_DP` (200dp, decided by me: full screen on the test phones already leaves more, so it stays unchanged), `portraitRoomToKeepDp`, `wholeScaleThatFits`, and `portraitPictureBottomDp(keptDp)`.
+  - The overlay works out the room for D-pad only / Number pad only in portrait and calls `GameSession.keepRoomBelowGame`. The bridge gives the core's game frame that bottom margin (`BridgeGameActivity.roomBelowGameDp`), so a fitted picture shrinks. For a whole-number scale, `CoreGameSession` hands the core the biggest whole scale that fits above it (also when picture settings are applied again on resume). The game keeps at least half the height under the strip. Original size and Stretch don't change.
+  - The keypad editor's portrait preview leaves the same room.
+- **Tested on the emulator (NineKey_Test_API36, screen made 1080×1750 to act as a short window, then reset):** Sonic with Number pad only: Auto went from 4× to 3× and Smooth (fit) got smaller, with the number pad filling the 200dp+ under the game. Back at full size: as before (picture full width, pad below). Sonic was set back to Auto and Both.
+- **Not tested:** the keyboard fix. The emulator's Gboard only floats (hardware keyboard), so it never takes space, and the Samsung was showing the Clearbox app. Also not tried in a real pop-up window.
+- **Rajkumar checked both on his phone:** "it fixed" (the text box sits on the keyboard; the number pad fits in a pop-up window). Committed on `spike/ai-upscale` (no push).

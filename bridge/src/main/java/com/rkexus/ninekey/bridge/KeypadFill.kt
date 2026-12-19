@@ -90,6 +90,8 @@ fun KeypadLayout.filledOrNull(areaW: Float, areaH: Float, freeTop: Float): Keypa
  * How tall the game's picture is in dp in portrait, from the top of the keypad's area (which
  * includes the menu strip above it), for the scaling the game uses. [gameW] × [gameH] is the
  * game's own screen in pixels; [wholeScale] is the whole-number scale chosen for this phone.
+ * [keptDp] is the room kept free at the bottom of the area (see [portraitRoomToKeepDp]): a
+ * fitted picture leaves it alone, and a whole-number one drops to the biggest scale that does.
  */
 fun portraitPictureBottomDp(
     areaW: Float,
@@ -100,15 +102,58 @@ fun portraitPictureBottomDp(
     scaling: Scaling,
     wholeScale: Int,
     density: Float,
+    keptDp: Float = 0f,
 ): Float {
+    val room = areaH - stripDp - keptDp
     val height = when {
         gameW <= 0 || gameH <= 0 -> 0f
-        scaling == Scaling.WholeNumber && wholeScale > 0 -> gameH * wholeScale / density
+        scaling == Scaling.WholeNumber && wholeScale > 0 ->
+            gameH * (if (keptDp > 0f) wholeScaleThatFits(wholeScale, areaW * density, room * density, gameW, gameH) else wholeScale) / density
         scaling == Scaling.OriginalSize -> gameH / density
         // Fit, and Stretch (which covers everything, so the fitted size is the best guess).
-        else -> min(areaW * gameH / gameW, areaH - stripDp)
+        else -> min(areaW * gameH / gameW, room)
     }
     return stripDp + min(height, areaH - stripDp)
+}
+
+/**
+ * The least room a pad that fills the space under the game gets in portrait. When the game's
+ * picture would leave less (a pop-up window, a short screen), the picture is made smaller.
+ */
+const val MIN_FILL_ROOM_DP = 200f
+
+/**
+ * How much of the bottom of the keypad's area (dp, portrait) the game must leave free so that
+ * this layout's pad, when it fills the space under the game, gets [MIN_FILL_ROOM_DP]. It is 0
+ * when the picture already leaves that much, when both pads are shown, and for pictures whose
+ * size can't follow the space (original size, stretched). The game always keeps at least half
+ * the height under the menu strip.
+ */
+fun KeypadLayout.portraitRoomToKeepDp(
+    areaW: Float,
+    areaH: Float,
+    stripDp: Float,
+    gameW: Int,
+    gameH: Int,
+    scaling: Scaling,
+    wholeScale: Int,
+    density: Float,
+): Float {
+    val shrinks = scaling == Scaling.Fit || (scaling == Scaling.WholeNumber && wholeScale > 1)
+    if (!fillsFreeArea || !shrinks || gameW <= 0 || gameH <= 0) return 0f
+    val bottom = portraitPictureBottomDp(areaW, areaH, stripDp, gameW, gameH, scaling, wholeScale, density)
+    if (areaH - bottom >= MIN_FILL_ROOM_DP) return 0f
+    return MIN_FILL_ROOM_DP.coerceAtMost((areaH - stripDp) / 2).coerceAtLeast(0f)
+}
+
+/**
+ * The biggest whole-number scale, at most [wholeScale] and at least 1, at which a [gameW] ×
+ * [gameH] picture fits in [roomW] × [roomH] pixels.
+ */
+fun wholeScaleThatFits(wholeScale: Int, roomW: Float, roomH: Float, gameW: Int, gameH: Int): Int {
+    if (gameW <= 0 || gameH <= 0) return wholeScale
+    val fits = min(roomW / gameW, roomH / gameH).toInt()
+    return fits.coerceIn(1, wholeScale.coerceAtLeast(1))
 }
 
 private const val NUMBER_COLUMNS = 3

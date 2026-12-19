@@ -4,6 +4,8 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.key
 import androidx.compose.ui.layout.ContentScale
@@ -90,6 +92,7 @@ import com.rkexus.ninekey.bridge.Filter
 import com.rkexus.ninekey.bridge.KeypadOrientation
 import com.rkexus.ninekey.bridge.Scaling
 import com.rkexus.ninekey.bridge.portraitPictureBottomDp
+import com.rkexus.ninekey.bridge.portraitRoomToKeepDp
 import com.rkexus.ninekey.bridge.KeysShown
 import com.rkexus.ninekey.bridge.game.AiArt
 import com.rkexus.ninekey.bridge.game.GameSession
@@ -153,23 +156,43 @@ fun GameOverlay(
     val density = LocalDensity.current.density
 
     Box(Modifier.fillMaxSize()) {
-        if (started && keypadUsable && !editingKeypad) {
-            keypad?.let {
-                Keypad(
-                    layout = it,
-                    onPress = session::pressKey,
-                    onRelease = session::releaseKey,
-                    // Portrait with only the D-pad or only the number pad: that pad fills the space under the game.
-                    fillBelowGame = if (landscape) null else { areaW, areaH ->
-                        gameScreen?.let { screen ->
-                            portraitPictureBottomDp(
-                                areaW, areaH, PORTRAIT_MENU_STRIP_DP.toFloat(), screen.width, screen.height,
-                                settings?.scaling ?: Scaling.Fit, settings?.wholeScale ?: 0, density,
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize().windowInsetsPadding(safe),
-                )
+        // The keypad's area. The keyboard (only up for the game's text boxes) doesn't count, so
+        // the room kept under the game doesn't change while a text box is open.
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe.exclude(WindowInsets.ime))) {
+            val strip = PORTRAIT_MENU_STRIP_DP.toFloat()
+            val scaling = settings?.scaling ?: Scaling.Fit
+            // Portrait with only the D-pad or only the number pad in a short window (a pop-up):
+            // the game's picture gets smaller so the pad has room under it. Null until known.
+            val room = when {
+                landscape -> 0f
+                else -> {
+                    val layout = keypad
+                    val screen = gameScreen
+                    if (layout == null || screen == null || settings == null) null
+                    else layout.portraitRoomToKeepDp(
+                        maxWidth.value, maxHeight.value, strip, screen.width, screen.height, scaling, settings?.wholeScale ?: 0, density,
+                    )
+                }
+            }
+            LaunchedEffect(room) { room?.let(session::keepRoomBelowGame) }
+            if (started && keypadUsable && !editingKeypad) {
+                keypad?.let {
+                    Keypad(
+                        layout = it,
+                        onPress = session::pressKey,
+                        onRelease = session::releaseKey,
+                        // Portrait with only the D-pad or only the number pad: that pad fills the space under the game.
+                        fillBelowGame = if (landscape) null else { areaW, areaH ->
+                            gameScreen?.let { screen ->
+                                portraitPictureBottomDp(
+                                    areaW, areaH, strip, screen.width, screen.height,
+                                    scaling, settings?.wholeScale ?: 0, density, keptDp = room ?: 0f,
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
 

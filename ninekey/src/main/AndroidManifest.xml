@@ -51,6 +51,7 @@
             android:exported="false"
             android:theme="@style/Theme.NineKey.Game"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode"
+            android:windowSoftInputMode="adjustResize"
             android:process=":midlet" />
 
         <!-- Old J2ME Loader home screen: kept in code, hidden (no launcher icon, no file intents). -->
