@@ -72,11 +72,11 @@ interface GameSession {
     fun keepRoomBelowGame(dp: Float)
 
     /**
-     * Keeps [above] dp free above the game's picture in portrait (under the menu strip) and [aside]
-     * dp on each side of it (0 for none): the room a phone skin's handset needs. The picture
-     * moves down, and a fitted one gets smaller, to leave it.
+     * Keeps [above] dp free above the game's picture (under the menu strip in portrait), [aside]
+     * dp on each side of it and [below] dp under it (0 for none): the room a phone skin's handset
+     * needs. The picture moves, and a fitted one gets smaller, to leave it.
      */
-    fun keepRoomAroundGame(above: Float, aside: Float)
+    fun keepRoomAroundGame(above: Float, aside: Float, below: Float = 0f)
 
     /** Presses a key in the game (from NineKey's keypad); held keys repeat like the core's keypad. */
     fun pressKey(key: GameKey)

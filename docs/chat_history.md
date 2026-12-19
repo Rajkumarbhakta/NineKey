@@ -1237,3 +1237,18 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 **Phone (R9ZY30X6A8H):** Silver on Sonic (Number pad only): handset, frame hugging the 2× picture, pill soft keys and inline letters; a soft key and 5 reached the game; no crash. Skin removed afterwards.
 
 **Not checked:** landscape, text-box sheets over a skin, TalkBack, high contrast with a skin; Ocean in this new shape was not looked at.
+
+### Press effect, key style everywhere, Both layout, landscape skin (same day)
+**Rajkumar asked:** (1) a press effect on the buttons; (2) with Both, the D-pad on top and the number pad under it, as on a phone (screenshot); (3) the new key style and the press effect also when the skin is off; and, for landscape, a handset like his second screenshot (soft keys over the D-pad on the left, number pad on the right, the game between).
+
+**Decided by me** (he left my question about Both unanswered and gave the landscape reference instead): portrait **Both arranges itself** like D-pad only and Number pad only do (so the picture shrinks to leave 400 dp), because fixed positions can't fit every phone height; the cost is that keys can't be dragged in portrait. Landscape stays free placement with a new default. High contrast keeps plain labelled keys (a dash alone is harder to read).
+
+**Done**
+- Keys: raised look and handset shapes with or without a skin; a pressed key sinks 2 dp onto its edge and shrinks 5 %, the D-pad's OK and arrows each sink on their own.
+- `KeypadFill.kt`: Both arranged in portrait (D-pad on top, soft keys beside it, numbers under).
+- Landscape skin: handset body with a rounded frame round the picture, earpiece grille; the core frame keeps 30 dp above and 22 dp below the picture (`keepRoomAroundGame(above, aside, below)`); new landscape default layout; the editor preview follows.
+- Fixed a bug found on the way: a whole-number scale chosen to fit the room ignored the status bar and nav bar insets, so with a lot of room kept the picture could be a step too big and run under the pad. The core now subtracts the bars and cut-out.
+
+**Checked (emulator):** press effect on key 5; Both with the skin off (FormTest) and on (Sonic); Silver in landscape on Sonic; no crashes. **Phone (R9ZY30X6A8H):** Graphite on Sonic in portrait (D-pad only): handset, keys, soft key and OK reached the game and passed to the map; landscape: handset with soft keys and D-pad on the left, number pad on the right; no crash. Rotation settings and the skin file restored.
+
+**Not checked:** landscape with the keypad editor; Ocean/Coral in landscape; text-box sheets over a skin; TalkBack.

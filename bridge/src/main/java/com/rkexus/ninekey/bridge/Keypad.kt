@@ -170,22 +170,22 @@ data class KeypadLayout(
                     ),
             )
             KeypadOrientation.Landscape -> KeypadLayout(
-                numberGrid(columnsFromRight = listOf(154f, 94f, 34f), rowsFromBottom = listOf(172f, 124f, 76f, 28f)) +
+                // The number pad on the right, the soft keys above the D-pad on the left, the game between them.
+                numberGrid(columnsFromRight = listOf(174f, 106f, 38f), rowsFromBottom = listOf(200f, 142f, 84f, 26f), scale = 1.2f) +
                     listOf(
-                        KeyPlacement(KeypadKey.SoftLeft, 64f, false, 32f, false),
-                        // Leaves room for the round pause button in the top right corner.
-                        KeyPlacement(KeypadKey.SoftRight, 116f, true, 32f, false),
-                        KeyPlacement(KeypadKey.DPad, 86f, false, 110f, true),
-                        // Call and End beside the soft keys; A and B above the D-pad.
-                        KeyPlacement(KeypadKey.Call, 144f, false, 32f, false, hidden = true),
-                        KeyPlacement(KeypadKey.End, 196f, true, 32f, false, hidden = true),
-                        KeyPlacement(KeypadKey.KeyA, 60f, false, 216f, true, hidden = true),
-                        KeyPlacement(KeypadKey.KeyB, 112f, false, 216f, true, hidden = true),
+                        KeyPlacement(KeypadKey.SoftLeft, 62f, false, 238f, true),
+                        KeyPlacement(KeypadKey.SoftRight, 170f, false, 238f, true),
+                        KeyPlacement(KeypadKey.DPad, 112f, false, 100f, true),
+                        // Call and End beside the soft keys; A and B above them.
+                        KeyPlacement(KeypadKey.Call, 62f, false, 290f, true, hidden = true),
+                        KeyPlacement(KeypadKey.End, 170f, false, 290f, true, hidden = true),
+                        KeyPlacement(KeypadKey.KeyA, 36f, false, 338f, true, hidden = true),
+                        KeyPlacement(KeypadKey.KeyB, 88f, false, 338f, true, hidden = true),
                     ),
             )
         }
 
-        private fun numberGrid(columnsFromRight: List<Float>, rowsFromBottom: List<Float>): List<KeyPlacement> {
+        private fun numberGrid(columnsFromRight: List<Float>, rowsFromBottom: List<Float>, scale: Float = 1f): List<KeyPlacement> {
             val grid = listOf(
                 KeypadKey.Num1, KeypadKey.Num2, KeypadKey.Num3,
                 KeypadKey.Num4, KeypadKey.Num5, KeypadKey.Num6,
@@ -193,7 +193,7 @@ data class KeypadLayout(
                 KeypadKey.Star, KeypadKey.Num0, KeypadKey.Pound,
             )
             return grid.mapIndexed { i, key ->
-                KeyPlacement(key, columnsFromRight[i % 3], true, rowsFromBottom[i / 3], true)
+                KeyPlacement(key, columnsFromRight[i % 3], true, rowsFromBottom[i / 3], true, scale = scale)
             }
         }
     }

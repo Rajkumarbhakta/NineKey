@@ -259,7 +259,7 @@ fun GameSettingsContent(
                     selected = settings.phoneSkin,
                     onBack = { page = Page.Main },
                     onSelect = { onPhoneSkin(it); page = Page.Main },
-                    footnote = "Shown in portrait. It needs a picture that isn’t stretched, and changes at once.",
+                    footnote = "It needs a picture that isn’t stretched, and changes at once.",
                 )
             }
         }

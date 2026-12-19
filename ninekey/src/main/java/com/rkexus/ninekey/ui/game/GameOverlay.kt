@@ -103,6 +103,8 @@ import com.rkexus.ninekey.bridge.PhoneSkin
 import com.rkexus.ninekey.bridge.SKIN_ASIDE_DP
 import com.rkexus.ninekey.bridge.SKIN_FOREHEAD_DP
 import com.rkexus.ninekey.bridge.SKIN_FRAME_PAD_DP
+import com.rkexus.ninekey.bridge.SKIN_LAND_ABOVE_DP
+import com.rkexus.ninekey.bridge.SKIN_LAND_BELOW_DP
 import com.rkexus.ninekey.bridge.portraitPictureWidthDp
 import com.rkexus.ninekey.ui.keypad.Keypad
 import com.rkexus.ninekey.ui.keypad.LocalKeypadStyle
@@ -170,11 +172,17 @@ fun GameOverlay(
     // A phone skin (portrait only; a stretched picture would hide it): a handset drawn around
     // the picture, with the keys in its colours. Its forehead is room kept above the picture.
     val skin = settings?.phoneSkin ?: PhoneSkin.Off
-    val skinOn = skin.isOn && !landscape && settings?.scaling != Scaling.Stretch
+    val skinOn = skin.isOn && settings?.scaling != Scaling.Stretch
     val skinArt = if (skinOn) skin.art() else null
-    val forehead = if (skinOn) SKIN_FOREHEAD_DP.toFloat() else 0f
-    val aside = if (skinOn) SKIN_ASIDE_DP.toFloat() else 0f
-    LaunchedEffect(forehead, aside) { session.keepRoomAroundGame(forehead, aside) }
+    // Portrait: room above (earpiece) and on each side. Landscape: the handset wraps the picture closely.
+    val forehead = when {
+        !skinOn -> 0f
+        landscape -> SKIN_LAND_ABOVE_DP.toFloat()
+        else -> SKIN_FOREHEAD_DP.toFloat()
+    }
+    val aside = if (skinOn && !landscape) SKIN_ASIDE_DP.toFloat() else 0f
+    val skinBelow = if (skinOn && landscape) SKIN_LAND_BELOW_DP.toFloat() else 0f
+    LaunchedEffect(forehead, aside, skinBelow) { session.keepRoomAroundGame(forehead, aside, skinBelow) }
     val baseStyle = LocalKeypadStyle.current
 
     CompositionLocalProvider(LocalKeypadStyle provides baseStyle.copy(skin = skinArt)) {
@@ -184,6 +192,8 @@ fun GameOverlay(
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe.exclude(WindowInsets.ime))) {
             // Everything above the picture: the menu strip and the skin's forehead.
             val strip = PORTRAIT_MENU_STRIP_DP.toFloat() + forehead
+            // Where the picture starts in the area: under the strip and forehead, or just the forehead in landscape.
+            val pictureTop = if (landscape) forehead else strip
             // The width the picture has: the skin's body and frame take [aside] on each side.
             val pictureAreaW = maxWidth.value - 2 * aside
             val scaling = settings?.scaling ?: Scaling.Fit
@@ -205,20 +215,21 @@ fun GameOverlay(
             if (skinArt != null && started && keypadUsable && !editingKeypad) {
                 gameScreen?.let { screen ->
                     val wholeScale = settings?.wholeScale ?: 0
-                    val kept = room ?: 0f
+                    // Room under the picture: what the pad needs (portrait) or the handset's chin (landscape).
+                    val kept = if (landscape) skinBelow else room ?: 0f
                     val bottom = portraitPictureBottomDp(
-                        pictureAreaW, maxHeight.value, strip, screen.width, screen.height, scaling, wholeScale, density, kept, fitToRoom = true,
+                        pictureAreaW, maxHeight.value, pictureTop, screen.width, screen.height, scaling, wholeScale, density, kept, fitToRoom = true,
                     )
                     val width = portraitPictureWidthDp(
-                        pictureAreaW, maxHeight.value, strip, screen.width, screen.height, scaling, wholeScale, density, kept, fitToRoom = true,
+                        pictureAreaW, maxHeight.value, pictureTop, screen.width, screen.height, scaling, wholeScale, density, kept, fitToRoom = true,
                     )
                     val left = aside + (pictureAreaW - width) / 2
                     PhoneSkinBody(
                         art = skinArt,
-                        bodyTop = PORTRAIT_MENU_STRIP_DP.dp,
+                        bodyTop = if (landscape) 6.dp else PORTRAIT_MENU_STRIP_DP.dp,
                         pictureLeft = left.dp,
                         pictureRight = (left + width).dp,
-                        pictureTop = strip.dp,
+                        pictureTop = pictureTop.dp,
                         pictureBottom = bottom.dp,
                     )
                 }
@@ -263,7 +274,7 @@ fun GameOverlay(
                 form = form,
                 backdrop = backdrop,
                 gameTitle = session.title,
-                pictureTop = if (landscape) 0.dp else (PORTRAIT_MENU_STRIP_DP + forehead).dp,
+                pictureTop = if (landscape) forehead.dp else (PORTRAIT_MENU_STRIP_DP + forehead).dp,
                 onAction = session::formAction,
             )
         }

@@ -203,6 +203,8 @@ fun KeypadEditor(
                         keptBelowGame = kept,
                         forehead = viewModel.forehead,
                         aside = viewModel.aside,
+                        landAbove = viewModel.landAbove,
+                        landBelow = viewModel.landBelow,
                         preview = preview,
                         iconPath = iconPath,
                         selected = (viewModel.selection as? KeypadSelection.Key)?.key,
@@ -468,6 +470,8 @@ private fun EditorScreen(
     keptBelowGame: Float,
     forehead: Float,
     aside: Float,
+    landAbove: Float,
+    landBelow: Float,
     preview: ImageBitmap?,
     iconPath: String?,
     selected: KeypadKey?,
@@ -483,7 +487,7 @@ private fun EditorScreen(
     ) {
         // dp on this picture per dp on the real screen
         val k = maxWidth.value / screenW
-        GamePreview(orientation, screenW, screenH, keptBelowGame, forehead, aside, k, preview, iconPath)
+        GamePreview(orientation, screenW, screenH, keptBelowGame, forehead, aside, landAbove, landBelow, k, preview, iconPath)
         val density = LocalDensity.current
         layout.keysInUse.forEach { placement -> key(placement.key) {
             val (left, top) = placement.topLeftIn(screenW, screenH)
@@ -571,12 +575,14 @@ private fun SelectionMarks(width: Float, height: Float, color: androidx.compose.
  * like the design: its current screen in game, else its icon on a tile.
  */
 @Composable
-private fun GamePreview(orientation: KeypadOrientation, screenW: Float, screenH: Float, kept: Float, forehead: Float, aside: Float, k: Float, preview: ImageBitmap?, iconPath: String?) {
+private fun GamePreview(orientation: KeypadOrientation, screenW: Float, screenH: Float, kept: Float, forehead: Float, aside: Float, landAbove: Float, landBelow: Float, k: Float, preview: ImageBitmap?, iconPath: String?) {
     val ratio = preview?.let { it.width.toFloat() / it.height } ?: if (orientation == KeypadOrientation.Portrait) 3f / 4f else 4f / 3f
     val w: Float
     val h: Float
-    val strip = if (orientation == KeypadOrientation.Portrait) PORTRAIT_MENU_STRIP_DP + forehead else 0f
-    val gameH = screenH - strip - kept
+    val portrait = orientation == KeypadOrientation.Portrait
+    // Portrait: under the menu strip and forehead. Landscape: the whole height, less the handset's top and chin.
+    val strip = if (portrait) PORTRAIT_MENU_STRIP_DP + forehead else landAbove
+    val gameH = screenH - strip - kept - (if (portrait) 0f else landBelow)
     val roomW = screenW - 2 * aside
     if (roomW / gameH < ratio) {
         w = roomW
@@ -586,7 +592,7 @@ private fun GamePreview(orientation: KeypadOrientation, screenW: Float, screenH:
         w = gameH * ratio
     }
     val left = (screenW - w) / 2
-    val top = if (orientation == KeypadOrientation.Portrait) strip else (screenH - h) / 2
+    val top = if (portrait) strip else if (landAbove > 0f) strip else (screenH - h) / 2
     val modifier = Modifier
         .offset((left * k).dp, (top * k).dp)
         .size((w * k).dp, (h * k).dp)

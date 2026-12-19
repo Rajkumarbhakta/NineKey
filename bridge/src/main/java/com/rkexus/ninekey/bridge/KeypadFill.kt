@@ -3,14 +3,15 @@ package com.rkexus.ninekey.bridge
 import kotlin.math.min
 
 /**
- * "Fill the screen" for a keypad that shows only the D-pad or only the number pad (portrait):
- * the pad is centred in the free area under the game's picture and made as big as it fits,
+ * "Fill the screen" in portrait: a keypad that shows only the D-pad or only the number pad has
+ * the pad centred in the free area under the game's picture and made as big as it fits,
  * the soft keys sit in that area's top corners, and the extra keys the player shows (A, B,
- * Call, End) make a centred row under them. The player's own placements are not
- * changed; this only gives the layout to draw while the choice is D-pad or Number pad, so
- * choosing Both brings their own positions back.
+ * Call, End) make a centred row under them. With both pads the D-pad sits on top, centred, with
+ * the soft keys at its sides, and the number pad fills the width under it, as on a phone. The
+ * player's own placements are not changed; this only gives the layout to draw in portrait, so
+ * landscape keeps them.
  */
-val KeypadLayout.fillsFreeArea: Boolean get() = shown != KeysShown.Both
+val KeypadLayout.fillsFreeArea: Boolean get() = true
 
 /** The free area is too short for a useful pad, so the player's own layout is used instead. */
 private const val MIN_PAD_HEIGHT_DP = 96f
@@ -35,7 +36,7 @@ fun KeypadLayout.fillingFreeArea(areaW: Float, areaH: Float, freeTop: Float): Ke
 
 /** Like [fillingFreeArea], but null when the pad doesn't fill (both pads shown, or too little room). */
 fun KeypadLayout.filledOrNull(areaW: Float, areaH: Float, freeTop: Float): KeypadLayout? {
-    if (!fillsFreeArea) return null
+    if (shown == KeysShown.Both) return bothPadsArranged(areaW, areaH, freeTop)
 
     // Soft keys: the top row of the free area, left and right.
     val softKeys = keysInUse.filter { it.key.group == KeyGroup.SoftKeys }
@@ -85,27 +86,78 @@ fun KeypadLayout.filledOrNull(areaW: Float, areaH: Float, freeTop: Float): Keypa
                 scale = side / KeypadKey.DPad.baseWidthDp,
             )
         }
-        KeysShown.NumberPadOnly -> {
-            val numbers = keysInUse.filter { it.key.group == KeyGroup.NumberPad }
-            val cellW = padW / NUMBER_COLUMNS
-            val cellH = padH / NUMBER_ROWS
-            // Each key is as tall as its row allows and as wide as its column allows, with a little air.
-            val scale = cellH / KeypadKey.Num1.baseHeightDp * KEY_FILL
-            val stretch = cellW * KEY_FILL / (KeypadKey.Num1.baseWidthDp * scale)
-            numbers.forEach { number ->
-                val index = NUMBER_GRID.indexOf(number.key)
-                placed[number.key] = number.copy(
-                    x = padLeft + cellW * (index % NUMBER_COLUMNS + 0.5f),
-                    fromRight = false,
-                    y = padTop + cellH * (index / NUMBER_COLUMNS + 0.5f),
-                    fromBottom = false,
-                    scale = scale,
-                    widthStretch = stretch,
-                )
-            }
-        }
+        KeysShown.NumberPadOnly -> placeNumbers(placed, padLeft, padTop, padW, padH)
         KeysShown.Both -> Unit
     }
+    return copy(keys = keys.map { placed[it.key] ?: it })
+}
+
+/** Puts the number keys in a 3 × 4 grid filling the [w] × [h] dp box at ([left], [top]). */
+private fun KeypadLayout.placeNumbers(placed: MutableMap<KeypadKey, KeyPlacement>, left: Float, top: Float, w: Float, h: Float) {
+    val numbers = keysInUse.filter { it.key.group == KeyGroup.NumberPad }
+    val cellW = w / NUMBER_COLUMNS
+    val cellH = h / NUMBER_ROWS
+    // Each key is as tall as its row allows and as wide as its column allows, with a little air.
+    val scale = cellH / KeypadKey.Num1.baseHeightDp * KEY_FILL
+    val stretch = cellW * KEY_FILL / (KeypadKey.Num1.baseWidthDp * scale)
+    numbers.forEach { number ->
+        val index = NUMBER_GRID.indexOf(number.key)
+        placed[number.key] = number.copy(
+            x = left + cellW * (index % NUMBER_COLUMNS + 0.5f),
+            fromRight = false,
+            y = top + cellH * (index / NUMBER_COLUMNS + 0.5f),
+            fromBottom = false,
+            scale = scale,
+            widthStretch = stretch,
+        )
+    }
+}
+
+/** The D-pad's share of the free height when both pads are shown, and its biggest size. */
+private const val BOTH_DPAD_SHARE = 0.42f
+private const val BOTH_DPAD_MAX_SCALE = 1.25f
+
+/** Both pads need at least this much height to be arranged; less and the player's own layout is used. */
+private const val MIN_BOTH_HEIGHT_DP = 240f
+
+/** The D-pad on top with the soft keys beside it, the number pad under it, filling the free area. */
+private fun KeypadLayout.bothPadsArranged(areaW: Float, areaH: Float, freeTop: Float): KeypadLayout? {
+    val extras = keysInUse.filter { it.key.group == KeyGroup.Extra && !it.hidden }
+        .sortedBy { EXTRA_ROW_ORDER.indexOf(it.key) }
+    val extrasHeight = extras.maxOfOrNull { it.heightDp } ?: 0f
+    val extrasTop = freeTop + ROW_GAP_DP
+    val contentTop = if (extras.isEmpty()) extrasTop else extrasTop + extrasHeight + ROW_GAP_DP
+    val padW = areaW - 2 * EDGE_MARGIN_DP
+    val availH = areaH - EDGE_MARGIN_DP - contentTop
+    if (padW <= 0f || availH < MIN_BOTH_HEIGHT_DP) return null
+    val dpad = keysInUse.firstOrNull { it.key == KeypadKey.DPad } ?: return null
+
+    val placed = mutableMapOf<KeypadKey, KeyPlacement>()
+    val extrasWidth = extras.sumOf { it.widthDp.toDouble() }.toFloat() + EXTRA_GAP_DP * (extras.size - 1).coerceAtLeast(0)
+    var extraLeft = (areaW - extrasWidth) / 2
+    extras.forEach { extra ->
+        placed[extra.key] = extra.copy(x = extraLeft + extra.widthDp / 2, fromRight = false, y = extrasTop + extrasHeight / 2, fromBottom = false)
+        extraLeft += extra.widthDp + EXTRA_GAP_DP
+    }
+    val side = minOf(availH * BOTH_DPAD_SHARE, padW * 0.6f, KeypadKey.DPad.baseWidthDp * BOTH_DPAD_MAX_SCALE)
+    placed[dpad.key] = dpad.copy(
+        x = areaW / 2,
+        fromRight = false,
+        y = contentTop + side / 2,
+        fromBottom = false,
+        scale = side / KeypadKey.DPad.baseWidthDp,
+    )
+    // The soft keys sit in the free corners beside the disc, level with its upper part.
+    keysInUse.filter { it.key.group == KeyGroup.SoftKeys }.forEach { soft ->
+        placed[soft.key] = soft.copy(
+            x = SOFT_KEY_X_DP,
+            fromRight = soft.key == KeypadKey.SoftRight,
+            y = contentTop + soft.heightDp / 2 + side * 0.12f,
+            fromBottom = false,
+        )
+    }
+    val numbersTop = contentTop + side + ROW_GAP_DP
+    placeNumbers(placed, EDGE_MARGIN_DP, numbersTop, padW, areaH - EDGE_MARGIN_DP - numbersTop)
     return copy(keys = keys.map { placed[it.key] ?: it })
 }
 
@@ -178,6 +230,9 @@ fun portraitPictureWidthDp(
  */
 const val MIN_FILL_ROOM_DP = 200f
 
+/** The same with both pads shown (the D-pad above the number pad). */
+const val MIN_BOTH_ROOM_DP = 400f
+
 /**
  * How much of the bottom of the keypad's area (dp, portrait) the game must leave free so that
  * this layout's pad, when it fills the space under the game, gets [MIN_FILL_ROOM_DP]. It is 0
@@ -201,7 +256,7 @@ fun KeypadLayout.portraitRoomToKeepDp(
     // The extra keys on screen take a row of their own above the pad.
     val extraRow = keysInUse.filter { it.key.group == KeyGroup.Extra && !it.hidden }
         .maxOfOrNull { it.heightDp + ROW_GAP_DP } ?: 0f
-    val needed = MIN_FILL_ROOM_DP + extraRow
+    val needed = (if (shown == KeysShown.Both) MIN_BOTH_ROOM_DP else MIN_FILL_ROOM_DP) + extraRow
     val bottom = portraitPictureBottomDp(areaW, areaH, stripDp, gameW, gameH, scaling, wholeScale, density, fitToRoom = fitToRoom)
     if (areaH - bottom >= needed) return 0f
     return needed.coerceAtMost((areaH - stripDp) / 2).coerceAtLeast(0f)

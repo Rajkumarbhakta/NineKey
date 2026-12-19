@@ -388,14 +388,19 @@ internal class CoreGameSession(
     /** Room kept free on each side of the picture in portrait (dp); see [keepRoomAroundGame]. */
     private var roomAsideGameDp = 0f
 
-    override fun keepRoomAroundGame(above: Float, aside: Float) {
+    /** Room a phone skin keeps under the picture (dp), on top of [roomBelowGameDp]. */
+    private var skinBelowGameDp = 0f
+
+    override fun keepRoomAroundGame(above: Float, aside: Float, below: Float) {
         main.post {
-            if (roomAboveGameDp == above && roomAsideGameDp == aside) return@post
+            if (roomAboveGameDp == above && roomAsideGameDp == aside && skinBelowGameDp == below) return@post
             roomAboveGameDp = above
             roomAsideGameDp = aside
+            skinBelowGameDp = below
             loadProfile()?.let(::applyScale)
             activity.roomAboveGameDp = above
             activity.roomAsideGameDp = aside
+            activity.skinBelowGameDp = below
         }
     }
 
@@ -418,11 +423,20 @@ internal class CoreGameSession(
         var ratio = profile.screenScaleRatio
         val screen = _gameScreen.value
         val frame = activity.binding?.displayableContainer?.parent as? View
-        if (profile.screenScaleType == 0 && ratio > 100 && (roomBelowGameDp > 0f || roomAboveGameDp > 0f || roomAsideGameDp > 0f) && screen != null && frame != null) {
+        if (profile.screenScaleType == 0 && ratio > 100 && (roomBelowGameDp > 0f || roomAboveGameDp > 0f || roomAsideGameDp > 0f || skinBelowGameDp > 0f) && screen != null && frame != null) {
             val density = activity.resources.displayMetrics.density
-            val roomW = (frame.width - frame.paddingLeft - frame.paddingRight) - 2 * roomAsideGameDp * density
-            val roomH = frame.height - frame.paddingTop - frame.paddingBottom -
-                (PORTRAIT_MENU_STRIP_DP + roomAboveGameDp + roomBelowGameDp) * density
+            val portrait = activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+            // The picture also keeps clear of the system bars and the camera cut-out, which the frame may not pad for.
+            val bars = androidx.core.view.ViewCompat.getRootWindowInsets(frame)?.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout(),
+            )
+            val extraL = ((bars?.left ?: 0) - frame.paddingLeft).coerceAtLeast(0)
+            val extraR = ((bars?.right ?: 0) - frame.paddingRight).coerceAtLeast(0)
+            val extraT = ((bars?.top ?: 0) - frame.paddingTop).coerceAtLeast(0)
+            val extraB = ((bars?.bottom ?: 0) - frame.paddingBottom).coerceAtLeast(0)
+            val roomW = (frame.width - frame.paddingLeft - frame.paddingRight - extraL - extraR) - 2 * roomAsideGameDp * density
+            val roomH = frame.height - frame.paddingTop - frame.paddingBottom - extraT - extraB -
+                ((if (portrait) PORTRAIT_MENU_STRIP_DP else 0) + roomAboveGameDp + roomBelowGameDp + skinBelowGameDp) * density
             ratio = wholeScaleThatFits(ratio / 100, roomW, roomH, screen.width, screen.height) * 100
         }
         Canvas.setScale(profile.screenGravity, profile.screenScaleType, ratio)
@@ -554,7 +568,11 @@ internal class CoreGameSession(
         val drawn = displayable is Canvas
         if (displayable is Canvas && displayable.width > 0 && displayable.height > 0) {
             val screen = GameScreen(displayable.width, displayable.height)
-            if (_gameScreen.value != screen) _gameScreen.value = screen
+            if (_gameScreen.value != screen) {
+                _gameScreen.value = screen
+                // A whole-number scale that has to fit room kept around the picture needs the game's size.
+                if (roomBelowGameDp > 0f || roomAboveGameDp > 0f || roomAsideGameDp > 0f || skinBelowGameDp > 0f) loadProfile()?.let(::applyScale)
+            }
         }
         if (_keypadUsable.value != drawn) {
             if (!drawn) main.post(::releaseAllKeys)

@@ -13,6 +13,8 @@ import com.rkexus.ninekey.bridge.KeypadOrientation
 import com.rkexus.ninekey.bridge.KeysShown
 import com.rkexus.ninekey.bridge.SKIN_ASIDE_DP
 import com.rkexus.ninekey.bridge.SKIN_FOREHEAD_DP
+import com.rkexus.ninekey.bridge.SKIN_LAND_ABOVE_DP
+import com.rkexus.ninekey.bridge.SKIN_LAND_BELOW_DP
 import com.rkexus.ninekey.bridge.Scaling
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import dagger.assisted.Assisted
@@ -66,6 +68,12 @@ class KeypadEditorViewModel @AssistedInject constructor(
     var forehead by mutableStateOf(0f)
         private set
 
+    /** Room a phone skin keeps above and below the picture in landscape (dp). */
+    var landAbove by mutableStateOf(0f)
+        private set
+    var landBelow by mutableStateOf(0f)
+        private set
+
     /** Room a phone skin keeps on each side of the picture in portrait (dp). */
     var aside by mutableStateOf(0f)
         private set
@@ -78,6 +86,8 @@ class KeypadEditorViewModel @AssistedInject constructor(
                 val skinOn = it.phoneSkin.isOn && it.scaling != Scaling.Stretch
                 forehead = if (skinOn) SKIN_FOREHEAD_DP.toFloat() else 0f
                 aside = if (skinOn) SKIN_ASIDE_DP.toFloat() else 0f
+                landAbove = if (skinOn) SKIN_LAND_ABOVE_DP.toFloat() else 0f
+                landBelow = if (skinOn) SKIN_LAND_BELOW_DP.toFloat() else 0f
             }
         }
         viewModelScope.launch {

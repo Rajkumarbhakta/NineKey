@@ -32,6 +32,10 @@ const val SKIN_ASIDE_DP = 32
 const val SKIN_BODY_MARGIN_DP = 10
 const val SKIN_FRAME_PAD_DP = 8
 
+/** In landscape the handset wraps the picture closely: room above (earpiece) and below it, in dp. */
+const val SKIN_LAND_ABOVE_DP = 30
+const val SKIN_LAND_BELOW_DP = 22
+
 /**
  * The skin is a file in the game's settings folder, not the core's config, for the same reason
  * as [hdGraphicsFile]: the game's process reads it. No file means no skin.
