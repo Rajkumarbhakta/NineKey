@@ -21,5 +21,7 @@ dependencyResolutionManagement {
         maven { url = uri("https://jitpack.io") }
     }
 }
-rootProject.name = "J2ME Loader"
+rootProject.name = "NineKey"
 include(":app", ":dexlib")
+// NineKey modules: ":app" is now the emulator core library
+include(":bridge", ":ninekey")

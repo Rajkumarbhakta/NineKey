@@ -75,6 +75,9 @@ public class Graphics implements
 	Graphics(Image image) {
 		this.image = image;
 		canvas = new Canvas(image.getBitmap());
+		// NineKey HD: an HD surface is drawn on in the game's own coordinates.
+		int scale = image.getPixelScale();
+		if (scale != 1) canvas.scale(scale, scale);
 		canvas.save();
 		canvas.clipRect(image.getBounds());
 		canvas.getClipBounds(clip);
@@ -379,7 +382,15 @@ public class Graphics implements
 			ly = y;
 		}
 
-		canvas.drawBitmap(image.getBitmap(), lx, ly, null);
+		Bitmap src = image.getDrawBitmap();
+		if (image.getDrawScale(src) == 1) {
+			canvas.drawBitmap(src, lx, ly, null);
+		} else {
+			// NineKey HD: the bigger bitmap fills the image's place.
+			rectF.set(lx, ly, lx + image.getWidth(), ly + image.getHeight());
+			canvas.drawBitmap(src, null, rectF, null);
+		}
+		Image.hdDrawn(image, this.image, lx + translateX, ly + translateY);
 	}
 
 	public void drawSubstring(String str, int offset, int len, int x, int y, int anchor) {
@@ -415,7 +426,10 @@ public class Graphics implements
 		RectF dstR = rectF;
 		float dx;
 		float dy;
-		srcR.set(x_src, y_src, x_src + width, y_src + height);
+		// NineKey HD: the region in the bitmap that's drawn (bigger for an HD copy).
+		Bitmap src = image.getDrawBitmap();
+		int ss = image.getDrawScale(src);
+		srcR.set(x_src * ss, y_src * ss, (x_src + width) * ss, (y_src + height) * ss);
 
 		Matrix matrix = new Matrix();
 		switch (transform) {
@@ -436,7 +450,10 @@ public class Graphics implements
 				}
 
 				dstR.set(dx, dy, dx + width, dy + height);
-				canvas.drawBitmap(image.getBitmap(), srcR, dstR, null);
+				canvas.drawBitmap(src, srcR, dstR, null);
+				if (x_src == 0 && y_src == 0 && width == image.getWidth() && height == image.getHeight()) {
+					Image.hdDrawn(image, this.image, dx + translateX, dy + translateY);
+				}
 				return;
 			}
 			case TRANS_ROT90:
@@ -491,7 +508,7 @@ public class Graphics implements
 		canvas.save();
 		canvas.concat(matrix);
 		try {
-			canvas.drawBitmap(image.getBitmap(), srcR, dstR, null);
+			canvas.drawBitmap(src, srcR, dstR, null);
 		} finally {
 			canvas.restore();
 		}
@@ -533,6 +550,16 @@ public class Graphics implements
 				pixels[d + j] = alphaCorrection | pixel;
 			}
 		}
+		// NineKey HD: on an HD surface, pixels the game draws itself get an upscaled copy too.
+		Image.HdPixels hdPixels = image.getPixelScale() > 1 ? Image.getHdPixels() : null;
+		if (hdPixels != null && width > 0 && height > 0) {
+			Bitmap hd = hdPixels.find(pixels, width, height, image, x + translateX, y + translateY);
+			if (hd != null) {
+				rectF.set(x, y, x + width, y + height);
+				canvas.drawBitmap(hd, null, rectF, null);
+				return;
+			}
+		}
 		// Use deprecated method due to performance issues
 		canvas.drawBitmap(pixels, 0, width, x, y, width, height, true, null);
 	}
@@ -540,6 +567,12 @@ public class Graphics implements
 	public void copyArea(int x_src, int y_src, int width, int height,
 						 int x_dest, int y_dest, int anchor) {
 		if (width <= 0 || height <= 0) return;
+		int pixelScale = image.getPixelScale();
+		if (pixelScale != 1) {
+			// NineKey HD: copy the area at full resolution.
+			copyAreaHd(x_src, y_src, width, height, x_dest, y_dest, anchor, pixelScale);
+			return;
+		}
 		final int[] pixels = new int[width * height];
 		image.getBitmap().getPixels(pixels, 0, width, x_src, y_src, width, height);
 		float dx;
@@ -561,12 +594,24 @@ public class Graphics implements
 		canvas.drawBitmap(pixels, 0, width, dx, dy, width, height, false, null);
 	}
 
+	private void copyAreaHd(int x_src, int y_src, int width, int height,
+							int x_dest, int y_dest, int anchor, int scale) {
+		Bitmap part = Bitmap.createBitmap(image.getBitmap(), x_src * scale, y_src * scale,
+				width * scale, height * scale);
+		float dx = (anchor & Graphics.RIGHT) != 0 ? x_dest - width
+				: (anchor & Graphics.HCENTER) != 0 ? x_dest - width / 2.0f : x_dest;
+		float dy = (anchor & Graphics.BOTTOM) != 0 ? y_dest - height
+				: (anchor & Graphics.VCENTER) != 0 ? y_dest - height / 2.0f : y_dest;
+		rectF.set(dx, dy, dx + width, dy + height);
+		canvas.drawBitmap(part, null, rectF, null);
+	}
+
 	public void getPixels(int[] pixels, int offset, int stride,
 						  int x, int y, int width, int height) {
-		Bitmap b = image.getBitmap();
-		int w = Math.min(width, b.getWidth() - x);
-		int h = Math.min(height, b.getHeight() - y);
-		b.getPixels(pixels, offset, stride, x, y, w, h);
+		// NineKey HD: in the game's own pixels.
+		int w = Math.min(width, image.getWidth() - x);
+		int h = Math.min(height, image.getHeight() - y);
+		image.getRGB(pixels, offset, stride, x, y, w, h);
 	}
 
 	public Bitmap getBitmap() {
@@ -574,8 +619,10 @@ public class Graphics implements
 	}
 
 	void flush(Image image, int x, int y, int width, int height) {
-		rect.set(x, y, x + width, y + height);
-		canvas.drawBitmap(image.getBitmap(), rect, rect, null);
+		int s = image.getPixelScale(); // NineKey HD
+		rect.set(x * s, y * s, (x + width) * s, (y + height) * s);
+		rectF.set(x, y, x + width, y + height);
+		canvas.drawBitmap(image.getBitmap(), rect, rectF, null);
 	}
 
 	@Override

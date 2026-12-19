@@ -1,7 +1,7 @@
 [versions]
 agp = "9.4.1"
 compileSdk = "37"
-minSdk = "21"
+minSdk = "26" # NineKey: raised from 21 (plan: Android 8.0+)
 targetSdk = "36"
 ndk = "29.0.14206865"
 

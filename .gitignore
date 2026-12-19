@@ -39,3 +39,6 @@ captures/
 .externalNativeBuild
 .cxx
 keystore.properties
+
+# NineKey: Firebase config stays out of git (copy it into ninekey/ on each machine)
+google-services.json

@@ -4,8 +4,10 @@ import java.util.Properties
 import java.util.jar.Attributes
 import java.util.jar.Manifest
 
+// NineKey: this module is the emulator core (upstream J2ME Loader), built as a library.
+// The NineKey app (:ninekey) owns applicationId, versioning, signing and shrinking.
 plugins {
-    alias(libs.plugins.android.application)
+    alias(libs.plugins.android.library)
     alias(libs.plugins.room)
 }
 
@@ -17,47 +19,22 @@ android {
     namespace = "ru.playsoftware.j2meloader"
 
     defaultConfig {
-        applicationId = "ru.playsoftware.j2meloader"
         minSdk = libs.versions.minSdk.get().toInt()
-        targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 103
-        versionName = "1.9.1"
+        // NineKey: no targetSdk here; the :ninekey app sets it
+        // NineKey: library BuildConfig has no VERSION_NAME; core code reads it, so keep upstream's value here
+        buildConfigField("String", "VERSION_NAME", "\"1.9.1\"")
         resValue("string", "app_name", rootProject.name)
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    @Suppress("UnstableApiUsage")
-    androidResources {
-        generateLocaleConfig = true
-    }
-
-    signingConfigs {
-        create("release") {
-            val keystorePropsFile = rootProject.file("keystore.properties")
-            if (keystorePropsFile.exists()) {
-                val keystoreProps = Properties().apply {
-                    keystorePropsFile.inputStream().use { load(it) }
-                }
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
-                storeFile = keystoreProps.getProperty("storeFile")?.let { file(it) }
-                storePassword = keystoreProps.getProperty("storePassword")
-            }
-        }
+        consumerProguardFiles("proguard-rules.pro", "proguard-common.pro")
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
         }
         debug {
-            applicationIdSuffix = ".debug"
             isJniDebuggable = true
-            multiDexEnabled = true
-            multiDexKeepProguard = file("multidex-config.pro")
         }
     }
 
@@ -69,40 +46,18 @@ android {
     productFlavors {
         create("play") {
             buildConfigField("boolean", "FULL_EMULATOR", "true")
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-                "proguard-common.pro",
-            )
-            versionNameSuffix = "-play"
         }
         create("open") {
             buildConfigField("boolean", "FULL_EMULATOR", "true")
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-                "proguard-common.pro",
-            )
-            versionNameSuffix = "-open"
         }
         create("fdroid") {
             buildConfigField("boolean", "FULL_EMULATOR", "true")
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-                "proguard-common.pro",
-            )
         }
         create("dev") {
             buildConfigField("boolean", "FULL_EMULATOR", "true")
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-                "proguard-common.pro",
-            )
-            versionNameSuffix = "-dev-" + generateVersionCode()
         }
         // variant dimension for create android port from J2ME app source
+        // NineKey: not built for now (needs an app module of its own; returns with the homebrew-dev feature)
         create("midlet") {
             buildConfigField("boolean", "FULL_EMULATOR", "false")
             // configure midlet's port project params here, as default it read from app manifest,
@@ -112,28 +67,8 @@ android {
             )
             val midletName = props.getValue("MIDlet-Name").trim()
             val apkName = midletName.replace(Regex("""[/\\:*?"<>|]"""), "").replace(" ", "_")
-            applicationId = "com.example.androidlet.${apkName.lowercase()}"
-            versionName = props.getValue("MIDlet-Version")
             resValue("string", "app_name", midletName)
             midletArchivesBaseName = apkName
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-midlet.pro",
-                "proguard-common.pro",
-            )
-        }
-    }
-
-    @Suppress("UnstableApiUsage")
-    bundle {
-        language {
-            enableSplit = false
-        }
-        density {
-            enableSplit = false
-        }
-        abi {
-            enableSplit = true
         }
     }
 
@@ -153,32 +88,6 @@ android {
         prefab = true
         buildConfig = true
         resValues = true
-    }
-}
-
-androidComponents {
-    onVariants(selector().all()) { variant ->
-        if (variant.buildType == "debug" && variant.flavorName != "midlet") {
-            variant.resValues.put(
-                variant.makeResValueKey("string", "app_name"),
-                ResValue("JL-Debug", null),
-            )
-        }
-        val baseName = if (variant.flavorName == "midlet") {
-            "$midletArchivesBaseName-"
-        } else {
-            "${rootProject.name}-"
-        }
-        variant.outputs.forEach { output ->
-            val versionNameProvider = output.versionName
-            output.outputFileName.set(
-                versionNameProvider.map { versionName ->
-                    "${baseName}${versionName}-${variant.buildType}.apk"
-                        .replace(Regex("-+"), "-")
-                        .replace(Regex(" +"), "_")
-                },
-            )
-        }
     }
 }
 

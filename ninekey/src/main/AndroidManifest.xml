@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- App-wide theme stays the core's AppTheme: the core's own screens need its attributes. -->
+    <application
+        android:name=".NineKeyApplication"
+        android:label="@string/app_name"
+        tools:replace="android:name,android:label">
+
+        <activity
+            android:name=".NineKeyActivity"
+            android:exported="true"
+            android:theme="@style/Theme.NineKey"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share sheet and "Open with": JAR and JAD files only (by their file types). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/java-archive" />
+                <data android:mimeType="application/x-java-archive" />
+                <data android:mimeType="text/vnd.sun.j2me.app-descriptor" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/java-archive" />
+                <data android:mimeType="application/x-java-archive" />
+                <data android:mimeType="text/vnd.sun.j2me.app-descriptor" />
+            </intent-filter>
+        </activity>
+
+        <!-- Games always run in their own process, as in upstream release builds
+             (upstream's debug overlay puts them in the main process). Keeps the NineKey
+             UI alive when a game exits or crashes; the core kills the game process on exit. -->
+        <activity
+            android:name="javax.microedition.shell.MicroActivity"
+            android:process=":midlet" />
+
+        <!-- NineKey's game screen: the core's MicroActivity plus the in-game overlay. Same
+             process and config handling as the core's; its theme with NineKey's background. -->
+        <activity
+            android:name=".game.GameActivity"
+            android:exported="false"
+            android:theme="@style/Theme.NineKey.Game"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:process=":midlet" />
+
+        <!-- Old J2ME Loader home screen: kept in code, hidden (no launcher icon, no file intents). -->
+        <activity
+            android:name="ru.playsoftware.j2meloader.MainActivity"
+            android:exported="false"
+            tools:replace="android:exported">
+            <intent-filter tools:node="removeAll" />
+        </activity>
+    </application>
+
+</manifest>
