@@ -35,6 +35,18 @@ interface GameSession {
     /** AI HD's work on this start; always [AiArt.Idle] for other HD graphics settings. */
     val aiArt: StateFlow<AiArt>
 
+    /**
+     * The list, form, text box or alert the game shows instead of drawing itself, for NineKey to
+     * show as its own sheet; null while the game draws its screen (or shows a form NineKey can't).
+     */
+    val form: StateFlow<GameForm?>
+
+    /** The game's last drawn picture, kept behind [form] while it shows; null if there's none. */
+    val formBackdrop: StateFlow<Bitmap?>
+
+    /** The player's input on [form]: passed to the game as if made on its own screen. */
+    fun formAction(action: FormAction)
+
     /** Time played in this session: only while the game is on screen and not paused. */
     fun playedMs(): Long
 

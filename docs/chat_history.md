@@ -1097,3 +1097,27 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
   - **Tested on the emulator** with a small test game (`NetTest`, built in the scratchpad; it opens an http connection on a key press): off by default, blocked with the notice, switch on in the sheet, next try connects. Not tested on the phone.
   - Product Plan updated (feature row; the core now has three agreed hooks).
 
+
+## 2026-12-18 — Session 4: Sonic, game input screens, AI HD fixes
+
+- **Rajkumar:** the internet switch works, but (1) Sonic Runners Adventure doesn't work (it closes back to the library), (2) a game's input box opens the old UI, (3) AI HD isn't right in any game (N.O.V.A., Asphalt…): "some art not upscaled" and "wrong edges / colours".
+- **Answers:** all game screens (text box, form, list, alert) in NineKey style as a **bottom sheet** like Game settings, with the game visible above; **extend the HD hook** to `Graphics.drawRGB`; **small pieces (≤16 px) use Pixel-art** even with AI HD; **fix the JAD import**; add the **`URL-OPERATOR="0"` default**.
+- **Built (uncommitted):**
+  - **Sonic:** the game needs app values its JAR alone doesn't have. A JAD picked with its JAR is now imported with the JAR (never downloaded, even when the JAD names a web address), and a game already in the library is updated with the JAD's values. A game without a JAD gets `URL-OPERATOR="0"`; JAD values always win. Tested with Rajkumar's Sonic JAD and JAR from the phone's Download folder: imported, starts, and reaches the title screen.
+  - **Game screens:** `GameForm` (bridge model and reader), `NineKeyScreens` (accessor in the core's package inside the bridge module, no core edit), `GameFormSheet` and `GameFormLayer` (UI). Text fields (with the right keyboard, length limit and password dots), single and multiple choices, sliders, pictures, and the game's commands as buttons (primary filled, Back outlined, Exit as text). The old core screen is hidden; the dimmed game picture shows above the sheet. A form with a `CustomItem` keeps the old screen. A pop-up choice is shown as a list of radio rows.
+  - **AI HD:** pictures a game decodes and draws itself (`drawRGB`) are upscaled now (`HdPixelCache`, a small core lookup in `Graphics.drawRGB`); pieces up to 16 px use Pixel-art for crisp letters and icons.
+  - **Missed taps:** many games read keys once a frame, so a quick tap (press and release inside one frame) was lost. That is why OK sometimes did nothing in Asphalt. NineKey's keypad now holds each key down for at least 120 ms (bridge only).
+- **Tested on the emulator (NineKey_Test_API36):** a test game (`FormTest`) for every screen type: typing, Next, the timed and the forever alert, form choices and slider, Save, and an alert over the game with the picture behind it, then the keypad working again. Asphalt: quick taps now work. AI HD on the Asphalt and N.O.V.A. title screens.
+- **Found:** some games build one picture from several separate pieces (N.O.V.A.'s menu background from 20, Asphalt's title from 8). Each piece was upscaled alone, so AI HD showed faint lines where they meet; Pixel-art HD doesn't.
+- **Rajkumar (2026-12-19):** "join the pieces before upscaling".
+- **Built (uncommitted):** `PieceJoiner` (bridge), plus a small addition to the HD hook in the core (`Image.HdDraws`, called from `Graphics.drawImage`/`drawRegion` when a whole picture is drawn; `Image.setJoinedHd`). Pieces that meet edge to edge, or overlap by up to 2 px (Asphalt's rows overlap by one), and cover a rectangle are joined into one picture, upscaled once, and cut back; each part is saved as the piece's AI copy, so the next start shows it joined from the first frame. Asphalt draws its title once into its own buffer, so its first AI start still shows the line; from the second start it's gone. N.O.V.A. redraws its menu, so it's fixed within a second. Works for both routes: images (N.O.V.A.) and pixels drawn directly (Asphalt).
+- **Tested on the emulator with AI HD:** N.O.V.A. menu (20 pieces joined in 0.9 s, grid gone), loading screen and a button; Asphalt title (8 pieces, 240×319, the line through the wheel gone on the second start); Sonic title and map (8 pieces each), no crash. All three games set back to no HD afterwards.
+- Fixed on the way: a build failure from a stale annotation-processing (KSP) cache (`-Pksp.incremental=false` rebuilds it).
+- Product Plan updated (game screens feature row; architecture notes on game screens, the key hold, JAD import and the `drawRGB` lookup).
+
+## 2026-12-19 — Session 5: Session 4 committed
+
+- Read the docs at the start (plan, chat history; the design file only by size and structure).
+- **Rajkumar:** "commit this". Committed Session 4's work on `spike/ai-upscale` (no push): JAD import fix and `URL-OPERATOR="0"` default, game screens as NineKey bottom sheets (`GameForm`, `NineKeyScreens`, `GameFormSheet`), AI HD for `drawRGB` pictures (`HdPixelCache`), Pixel-art for pieces up to 16 px, the 120 ms key hold, and joining pieces before AI upscaling (`PieceJoiner`, `Image.HdDraws`).
+- Left out of the commit: `.DS_Store` files, `ninekey/release/` (build outputs), `gradle/gradle-daemon-jvm.properties` (untracked since Session 1).
+- Not yet tested on the phone (emulator only).

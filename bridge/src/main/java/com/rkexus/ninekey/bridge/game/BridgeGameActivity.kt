@@ -2,6 +2,7 @@ package com.rkexus.ninekey.bridge.game
 
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Process
@@ -28,6 +29,7 @@ import javax.inject.Qualifier
 import javax.microedition.lcdui.Canvas
 import javax.microedition.lcdui.Displayable
 import javax.microedition.lcdui.Image
+import javax.microedition.midlet.MIDlet
 import javax.microedition.shell.MicroActivity
 import javax.microedition.shell.NineKeyMicroActivity
 import kotlin.math.roundToInt
@@ -35,6 +37,7 @@ import kotlin.system.exitProcess
 import kotlinx.coroutines.flow.MutableStateFlow
 import ru.playsoftware.j2meloader.config.Config
 import ru.playsoftware.j2meloader.util.Constants
+import ru.woesss.j2me.jar.Descriptor
 import ru.playsoftware.j2meloader.R as CoreR
 
 /**
@@ -73,6 +76,7 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
         Canvas.setFrameRenderer(scaleFx)
         applyHdSprites()
         super.onCreate(savedInstanceState)
+        fillMissingAppProperties()
         applyBarColours()
         keepCoreOverlayOnGame()
         applyMenuStrip()
@@ -105,6 +109,23 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
         }
     }
 
+    /**
+     * Some games read values that only their JAD file had (see [APP_PROPERTY_DEFAULTS]); a copy
+     * installed from the JAR alone lacks them and the game stops. Give the game a safe value for
+     * each one missing, after the core has read the game's own (which always win). The game
+     * files aren't changed.
+     */
+    private fun fillMissingAppProperties() {
+        val key = gameKey().ifEmpty { return }
+        val attrs = runCatching {
+            Descriptor(File(Config.getAppDir() + key, Config.MIDLET_MANIFEST_FILE), false).attrs
+        }.getOrNull() ?: return
+        val missing = APP_PROPERTY_DEFAULTS.filterKeys { it !in attrs }
+        if (missing.isEmpty()) return
+        MIDlet.initProps(HashMap(attrs).apply { putAll(missing) })
+        Log.i(TAG, "Game values added: ${missing.keys}")
+    }
+
     /** AI HD's progress for the overlay (set on the core's "NineKeyHd" thread). */
     internal val aiArt = MutableStateFlow<AiArt>(AiArt.Idle)
 
@@ -118,6 +139,8 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
         val hd = if (key.isEmpty()) HdGraphics.Off else readHdGraphics(File(Config.getConfigsDir(), key))
         if (hd == HdGraphics.Off) {
             Image.setHd(1, null)
+            Image.setHdPixels(null)
+            Image.setHdDraws(null)
             return
         }
         // A downloaded model that isn't on the phone any more (deleted): AI HD.
@@ -133,38 +156,80 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
         val totalMs = AtomicLong()
         var aiMade = 0
         var aiMadeMs = 0L
-        Image.setHd(SCALEFX_SCALE) { src, scale ->
-            if (scale != SCALEFX_SCALE) return@setHd null
-            if (ai != null) {
-                val aiStart = SystemClock.elapsedRealtime()
-                val result = ai.upscale(src)
-                if (result != null) {
-                    // This picture still counts as pending until it is returned.
-                    val waiting = (Image.getHdPending() - 1).coerceAtLeast(0)
-                    if (result.madeNow) {
-                        aiMade++
-                        aiMadeMs += SystemClock.elapsedRealtime() - aiStart
-                    }
-                    aiArt.value = when {
-                        waiting == 0 -> AiArt.Idle
-                        result.madeNow || aiArt.value is AiArt.Making ->
-                            AiArt.Making(100 * aiMade / (aiMade + waiting), minutesLeft(aiMade, aiMadeMs, waiting))
-                        else -> aiArt.value
-                    }
-                    return@setHd result.bitmap
-                }
-                if (ai.unavailable && aiArt.value !is AiArt.Unavailable) aiArt.value = AiArt.Unavailable
-            }
+
+        /** ScaleFX: Pixel-art HD, small pieces, and wherever the AI can't run. */
+        fun pixelArt(src: Bitmap): Bitmap {
             val start = SystemClock.elapsedRealtime()
             val out = scaleFxUpscale(src, alphaAware = true)
             val ms = SystemClock.elapsedRealtime() - start
             val n = count.incrementAndGet()
             val total = totalMs.addAndGet(ms)
-            if (n <= 5 || n % 25 == 0 || ms > 100) {
+            if (n <= 5 || n % 250 == 0 || ms > 100) {
                 Log.i(TAG, "HD artwork #$n ${src.width}×${src.height} in $ms ms (total $total ms)")
             }
-            out
+            return out
         }
+
+        /**
+         * The AI's copy, or null when it can't run here. Only on the core's "NineKeyHd" thread.
+         * [tileable]: false for pieces joined into one picture.
+         */
+        fun aiArtwork(src: Bitmap, tileable: Boolean = true): Bitmap? {
+            val upscaler = ai ?: return null
+            val aiStart = SystemClock.elapsedRealtime()
+            val result = upscaler.upscale(src, tileable)
+            if (result == null) {
+                if (upscaler.unavailable && aiArt.value !is AiArt.Unavailable) aiArt.value = AiArt.Unavailable
+                return null
+            }
+            // This picture still counts as pending until it is returned.
+            val waiting = (Image.getHdPending() - 1).coerceAtLeast(0)
+            if (result.madeNow) {
+                aiMade++
+                aiMadeMs += SystemClock.elapsedRealtime() - aiStart
+            }
+            aiArt.value = when {
+                waiting == 0 -> AiArt.Idle
+                result.madeNow || aiArt.value is AiArt.Making ->
+                    AiArt.Making(100 * aiMade / (aiMade + waiting), minutesLeft(aiMade, aiMadeMs, waiting))
+                else -> aiArt.value
+            }
+            return result.bitmap
+        }
+
+        /** After a picture made on the HD thread without the AI: the chip goes once none is left. */
+        fun madeWithoutAi() {
+            if (ai != null && aiArt.value is AiArt.Making && Image.getHdPending() <= 1) aiArt.value = AiArt.Idle
+        }
+
+        Image.setHd(SCALEFX_SCALE) { src, scale ->
+            if (scale != SCALEFX_SCALE) return@setHd null
+            // Letters, icons and tiny sprites keep crisp edges with ScaleFX, even with AI HD.
+            val small = src.width <= SMALL_ART_MAX && src.height <= SMALL_ART_MAX
+            (if (small) null else aiArtwork(src)) ?: pixelArt(src).also { madeWithoutAi() }
+        }
+        // One picture drawn in pieces: joined, so the AI draws no seams between them.
+        val joiner = ai?.let { upscaler ->
+            PieceJoiner(
+                upscale = { picture -> aiArtwork(picture, tileable = false) },
+                keep = upscaler::keep,
+                afterHdWork = ::madeWithoutAi,
+                scale = SCALEFX_SCALE,
+            )
+        }
+        Image.setHdDraws(joiner)
+        // Pixels the game draws itself: the same copies, made as they first show.
+        Image.setHdPixels(
+            HdPixelCache(
+                fast = ::pixelArt,
+                saved = ai?.let { upscaler -> { src: Bitmap -> upscaler.saved(src) } },
+                better = if (ai != null) { src: Bitmap -> aiArtwork(src) } else null,
+                afterHdWork = ::madeWithoutAi,
+                joiner = joiner,
+            ),
+        )
+        // ScaleFX's first run is slow (its code isn't compiled yet): not on the game's thread.
+        Image.runOnHdThread { scaleFxUpscale(Bitmap.createBitmap(WARM_UP_SIZE, WARM_UP_SIZE, Bitmap.Config.ARGB_8888)) }
         Log.i(TAG, "HD sprites on (3×, $hd${if (modelId != null && modelFile == null) ", model missing: AI HD" else ""})")
     }
 
@@ -290,6 +355,13 @@ annotation class GameActivityClass
 private const val TAG = "NineKeyGame"
 
 /**
+ * Values games read from their JAD that a JAR-only copy lacks, with a safe stand-in.
+ * URL-OPERATOR: Gameloft games stop on start-up without it (Sonic Runners Adventure);
+ * "0" means no operator link, so the game also hides its "more games" link.
+ */
+private val APP_PROPERTY_DEFAULTS = mapOf("URL-OPERATOR" to "0")
+
+/**
  * Height of the strip above a portrait game that holds the game's name, the screenshot button
  * and the Menu button (design 10, with less space around the buttons).
  */
@@ -307,6 +379,12 @@ private fun minutesLeft(made: Int, madeMs: Long, waiting: Int): Int? {
     val minutes = ((madeMs.toDouble() / made) * waiting / 60_000.0).let { kotlin.math.ceil(it).toInt() }
     return minutes.takeIf { it >= 1 }
 }
+
+/** A picture this size (pixels a side) gets ScaleFX's code compiled before the game needs it. */
+private const val WARM_UP_SIZE = 32
+
+/** Art this small or smaller (both sides, in game pixels) uses ScaleFX even with AI HD. */
+private const val SMALL_ART_MAX = 16
 
 private const val ETA_MIN_PICTURES = 10
 private const val ETA_MIN_MS = 8_000L

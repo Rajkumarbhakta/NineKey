@@ -1,6 +1,15 @@
 package com.rkexus.ninekey.ui.game
 
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.key
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import com.rkexus.ninekey.bridge.game.FormAction
+import com.rkexus.ninekey.bridge.game.GameForm
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
@@ -96,6 +105,9 @@ import kotlinx.coroutines.launch
 
 private const val MENU_TIP_MS = 3_000L
 private const val MENU_BUTTON_HEIGHT_DP = 36
+/** A game's sheet leaves at least this much of the screen to its picture. */
+private const val SHEET_MAX_FRACTION = 0.8f
+private const val BACKDROP_ALPHA = 0.4f
 
 /**
  * Everything NineKey draws over a running game (designs 09–11, 13). Draws nothing over most of
@@ -159,6 +171,19 @@ fun GameOverlay(
                     modifier = Modifier.fillMaxSize().windowInsetsPadding(safe),
                 )
             }
+        }
+
+        if (started) {
+            // The game's own lists, forms, text boxes and alerts, as a NineKey sheet.
+            val form by session.form.collectAsStateWithLifecycle()
+            val backdrop by session.formBackdrop.collectAsStateWithLifecycle()
+            GameFormLayer(
+                form = form,
+                backdrop = backdrop,
+                gameTitle = session.title,
+                pictureTop = if (landscape) 0.dp else PORTRAIT_MENU_STRIP_DP.dp,
+                onAction = session::formAction,
+            )
         }
 
         val screenshot: () -> Unit = {
@@ -377,6 +402,74 @@ private fun AiArtChip(percent: Int, minutesLeft: Int?, modifier: Modifier = Modi
                 trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.24f),
             )
             Text(if (minutesLeft == null) "AI art $percent%" else "$percent% · $minutesLeft min", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp), maxLines = 1)
+        }
+    }
+}
+
+/**
+ * Covers the core's old-style screen: the game's last picture, dimmed, above NineKey's sheet for
+ * the game's [form]. Tapping the picture closes an alert that only has OK.
+ */
+@Composable
+private fun GameFormLayer(
+    form: GameForm?,
+    backdrop: Bitmap?,
+    gameTitle: String,
+    pictureTop: Dp,
+    onAction: (FormAction) -> Unit,
+) {
+    // The last screen stays drawn while the sheet leaves.
+    var shown by remember { mutableStateOf(form) }
+    if (form != null) shown = form
+    AnimatedVisibility(visible = form != null, enter = fadeIn(), exit = fadeOut()) {
+        val current = shown ?: return@AnimatedVisibility
+        val safe = WindowInsets.safeDrawing
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { current.dismissCommand?.let { onAction(FormAction.RunCommand(it)) } },
+                ),
+        ) {
+            val sheetMax = maxHeight * SHEET_MAX_FRACTION
+            Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(safe.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .padding(top = pictureTop),
+                ) {
+                    backdrop?.let {
+                        val picture = remember(it) { it.asImageBitmap() }
+                        Image(
+                            bitmap = picture,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            alpha = BACKDROP_ALPHA,
+                            modifier = Modifier.fillMaxSize().padding(16.dp),
+                        )
+                    }
+                }
+                key(current.id) {
+                    GameFormSheet(
+                        form = current,
+                        gameTitle = gameTitle,
+                        onAction = onAction,
+                        modifier = Modifier
+                            .widthIn(max = 640.dp)
+                            .fillMaxWidth()
+                            .heightIn(max = sheetMax)
+                            .animateEnterExit(
+                                enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it },
+                                exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it },
+                            ),
+                    )
+                }
+            }
         }
     }
 }

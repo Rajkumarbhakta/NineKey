@@ -8,6 +8,10 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import com.rkexus.ninekey.bridge.AppSettings
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.bridge.game.BridgeGameActivity
@@ -59,6 +63,17 @@ class GameActivity : BridgeGameActivity() {
             }
         }
         addContentView(overlay, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        // While the game shows a list, form, text box or alert, NineKey's sheet for it takes the
+        // keyboard (the game's text goes to its fields); the rest of the time keys go to the game.
+        lifecycleScope.launch {
+            session.form.map { it != null }.distinctUntilChanged().collect { sheet ->
+                overlay.isFocusable = sheet
+                overlay.isFocusableInTouchMode = sheet
+                overlay.descendantFocusability = if (sheet) ViewGroup.FOCUS_AFTER_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                if (!sheet) overlay.clearFocus()
+            }
+        }
 
         // The core handles Back as a key; if it ever reaches the back dispatcher, open the menu
         // instead of letting the default close the game.

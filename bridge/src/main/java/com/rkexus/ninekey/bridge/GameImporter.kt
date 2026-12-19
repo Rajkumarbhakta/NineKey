@@ -132,10 +132,19 @@ internal class GameImporter(
             if (status == Core.STATUS_UNMATCHED || status == Core.STATUS_NEED_JAD) {
                 return set(file.id, ImportState.Skipped(SkipReason.Unreadable))
             }
-            // A JAD naming a JAR on the internet: the core would download it. NineKey doesn't.
+            // A JAD naming a JAR on the internet: the core would download it. NineKey doesn't,
+            // but uses the matching JAR when it was picked with the JAD.
+            if (installer.jar == null && file.extension == "jad") {
+                val jar = findJar(file, installer) ?: return set(file.id, ImportState.Skipped(SkipReason.NeedsDownload))
+                status = Core.useJar(installer, synchronized(uris) { uris.getValue(jar.id) })
+                if (status == Core.STATUS_UNMATCHED) return set(file.id, ImportState.Skipped(SkipReason.MissingJar))
+                if (jar.state == ImportState.Waiting) set(jar.id, ImportState.UsedWith(file.name))
+            }
             val jarPath = installer.jar ?: return set(file.id, ImportState.Skipped(SkipReason.NeedsDownload))
             val sha = sha256(File(jarPath))
-            if (sha in known) return set(file.id, ImportState.Skipped(SkipReason.AlreadyInLibrary))
+            // The same JAR again is skipped, unless it comes with its JAD: then the game is
+            // installed again to take the JAD's values (some games need them to start).
+            if (sha in known && file.extension != "jad") return set(file.id, ImportState.Skipped(SkipReason.AlreadyInLibrary))
             val updating = installer.existsApp != null
             set(file.id, ImportState.Converting)
             if (Core.install(installer) != Core.STATUS_SUCCESS) return set(file.id, ImportState.Skipped(SkipReason.Unreadable))

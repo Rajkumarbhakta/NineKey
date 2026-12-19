@@ -390,6 +390,7 @@ public class Graphics implements
 			rectF.set(lx, ly, lx + image.getWidth(), ly + image.getHeight());
 			canvas.drawBitmap(src, null, rectF, null);
 		}
+		Image.hdDrawn(image, this.image, lx + translateX, ly + translateY);
 	}
 
 	public void drawSubstring(String str, int offset, int len, int x, int y, int anchor) {
@@ -450,6 +451,9 @@ public class Graphics implements
 
 				dstR.set(dx, dy, dx + width, dy + height);
 				canvas.drawBitmap(src, srcR, dstR, null);
+				if (x_src == 0 && y_src == 0 && width == image.getWidth() && height == image.getHeight()) {
+					Image.hdDrawn(image, this.image, dx + translateX, dy + translateY);
+				}
 				return;
 			}
 			case TRANS_ROT90:
@@ -544,6 +548,16 @@ public class Graphics implements
 			for (int j = 0; j < width; j++) {
 				int pixel = rgbData[s++];
 				pixels[d + j] = alphaCorrection | pixel;
+			}
+		}
+		// NineKey HD: on an HD surface, pixels the game draws itself get an upscaled copy too.
+		Image.HdPixels hdPixels = image.getPixelScale() > 1 ? Image.getHdPixels() : null;
+		if (hdPixels != null && width > 0 && height > 0) {
+			Bitmap hd = hdPixels.find(pixels, width, height, image, x + translateX, y + translateY);
+			if (hd != null) {
+				rectF.set(x, y, x + width, y + height);
+				canvas.drawBitmap(hd, null, rectF, null);
+				return;
 			}
 		}
 		// Use deprecated method due to performance issues

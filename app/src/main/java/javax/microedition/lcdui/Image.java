@@ -67,6 +67,70 @@ public class Image {
 		}
 	}
 
+	/**
+	 * NineKey: finds the upscaled copy of pixels a game draws itself ({@link Graphics#drawRGB});
+	 * many games decode their own pictures and draw them that way, never as images.
+	 */
+	public interface HdPixels {
+		/**
+		 * The upscaled copy (exactly the HD scale) of {@code pixels} ({@code width}×{@code height},
+		 * the caller's own copy, alpha already applied), or null to draw them as they are.
+		 * {@code target} is the image drawn on and ({@code x}, {@code y}) the place (the game's
+		 * translation included). Game thread.
+		 */
+		Bitmap find(int[] pixels, int width, int height, Object target, int x, int y);
+	}
+
+	private static HdPixels hdPixels;
+
+	/** NineKey: set before the game starts, with {@link #setHd}; null turns it off. */
+	public static void setHdPixels(HdPixels finder) {
+		hdPixels = finder;
+	}
+
+	static HdPixels getHdPixels() {
+		return hdScale > 1 ? hdPixels : null;
+	}
+
+	/**
+	 * NineKey: told where each piece of artwork is drawn whole, so pieces a game lays edge to
+	 * edge (one picture cut into parts) can get one upscaled copy together, without seams.
+	 */
+	public interface HdDraws {
+		/** {@code piece} drawn whole on {@code target} at ({@code x}, {@code y}). Game thread; keep it quick. */
+		void drawn(Image piece, Image target, int x, int y);
+	}
+
+	private static HdDraws hdDraws;
+
+	/** NineKey: set before the game starts, with {@link #setHd}; null turns it off. */
+	public static void setHdDraws(HdDraws listener) {
+		hdDraws = listener;
+	}
+
+	/** NineKey: from {@link Graphics}, after {@code piece} is drawn whole at ({@code x}, {@code y}). */
+	static void hdDrawn(Image piece, Image target, float x, float y) {
+		HdDraws listener = hdDraws;
+		if (listener == null || !piece.hdArtwork || target == null || x != (int) x || y != (int) y) return;
+		listener.drawn(piece, target, (int) x, (int) y);
+	}
+
+	/** NineKey: runs work on the HD thread (where the upscaler runs), counted as pending art. */
+	public static void runOnHdThread(Runnable work) {
+		ExecutorService executor = hdExecutor;
+		if (executor == null) return;
+		hdPending.incrementAndGet();
+		executor.execute(() -> {
+			try {
+				work.run();
+			} catch (Throwable e) {
+				android.util.Log.w("NineKeyHd", "HD work failed", e);
+			} finally {
+				hdPending.decrementAndGet();
+			}
+		});
+	}
+
 	private Bitmap bitmap;
 	private Graphics graphics;
 	private final Rect bounds;
@@ -76,6 +140,17 @@ public class Image {
 	/** The upscaled copy of this artwork, once made, and its scale. */
 	private volatile Bitmap hdBitmap;
 	private volatile int hdBitmapScale = 1;
+	/** Artwork that gets an upscaled copy. */
+	private volatile boolean hdArtwork;
+	/** Its copy is a part of a joined picture's; its own copy, if made later, isn't used. */
+	private volatile boolean hdJoined;
+
+	/** NineKey: {@code hd} (this artwork at the HD scale, cut from a joined picture) is drawn from now on. */
+	public void setJoinedHd(Bitmap hd) {
+		hdJoined = true;
+		hdBitmapScale = hdScale;
+		hdBitmap = hd;
+	}
 
 	public Image(Bitmap bitmap) {
 		this(bitmap, 1);
@@ -120,11 +195,12 @@ public class Image {
 		HdUpscaler upscaler = hdUpscaler;
 		int scale = hdScale;
 		if (scale > 1 && upscaler != null && pixelScale == 1) {
+			hdArtwork = true;
 			hdPending.incrementAndGet();
 			hdExecutor.execute(() -> {
 				try {
 					Bitmap hd = upscaler.upscale(bitmap, scale);
-					if (hd != null) {
+					if (hd != null && !hdJoined) {
 						hdBitmapScale = scale;
 						hdBitmap = hd;
 					}

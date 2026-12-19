@@ -18,13 +18,18 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import com.rkexus.ninekey.bridge.GameKey
 import com.rkexus.ninekey.bridge.data.GameMetaDao
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.appcompat.app.AlertDialog
+import java.util.concurrent.TimeUnit
+import javax.microedition.lcdui.Alert
 import javax.microedition.lcdui.Canvas
+import javax.microedition.lcdui.NineKeyScreens
 import javax.microedition.lcdui.Display
 import javax.microedition.lcdui.event.CanvasEvent
 import javax.microedition.lcdui.Displayable
@@ -32,6 +37,8 @@ import javax.microedition.util.ContextHolder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -206,6 +213,114 @@ internal class CoreGameSession(
         }, SURFACE_RESTART_MS)
     }
 
+    // --- The game's own screens (lists, forms, text boxes, alerts) ------------------------
+
+    private val _form = MutableStateFlow<GameForm?>(null)
+    override val form: StateFlow<GameForm?> = _form.asStateFlow()
+    private val _formBackdrop = MutableStateFlow<Bitmap?>(null)
+    override val formBackdrop: StateFlow<Bitmap?> = _formBackdrop.asStateFlow()
+    private val formReader = GameFormReader()
+
+    /** The screen shown as NineKey's sheet. Main thread. */
+    private var formScreen: Displayable? = null
+
+    /** The core's own dialog for the alert shown as a sheet: kept hidden, closed with it. Main thread. */
+    private var hiddenAlertDialog: AlertDialog? = null
+
+    /** The game's last drawn screen, for the picture behind the sheet. */
+    @Volatile private var lastCanvas: Canvas? = null
+    private var backdropJob: Job? = null
+
+    /** Games change their screens' contents as they like; the sheet follows. */
+    private val formRefresh = object : Runnable {
+        override fun run() {
+            refreshForm()
+            if (formScreen != null) main.postDelayed(this, FORM_REFRESH_MS)
+        }
+    }
+
+    /** The game shows [screen] (main thread, after the core has put up its own view or dialog). */
+    private fun showForm(screen: Displayable) {
+        if (screen === formScreen) return
+        closeHiddenAlert()
+        main.removeCallbacks(formRefresh)
+        formScreen = null
+        val form = if (screen is Canvas) null else formReader.read(screen)
+        _form.value = form
+        coreScreenFocusable(form == null)
+        if (form == null) return
+        // NineKey's sheet shows the alert instead of the core's dialog.
+        if (screen is Alert) {
+            hiddenAlertDialog = NineKeyScreens.alertDialog(screen)?.apply {
+                // The game hears about the alert closing through the sheet, not twice.
+                setOnDismissListener(null)
+                hide()
+            }
+        }
+        formScreen = screen
+        main.postDelayed(formRefresh, FORM_REFRESH_MS)
+    }
+
+    private fun refreshForm() {
+        val screen = formScreen ?: return
+        val form = formReader.read(screen)
+        if (form == null) {
+            // It now holds something only the core's screen can show.
+            main.removeCallbacks(formRefresh)
+            formScreen = null
+            closeHiddenAlert()
+            coreScreenFocusable(true)
+        }
+        if (form != _form.value) _form.value = form
+    }
+
+    /**
+     * While NineKey's sheet shows, the core's own screen under it mustn't take the keyboard (its
+     * text box would get what the player types). Back on the game's canvas, keys go to it again.
+     */
+    private fun coreScreenFocusable(focusable: Boolean) {
+        val container = activity.binding?.displayableContainer ?: return
+        val blocked = container.descendantFocusability == ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        if (focusable == !blocked) return
+        if (focusable) {
+            container.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            if (activity.current is Canvas) gameSurface()?.requestFocus()
+        } else {
+            container.findFocus()?.let { focused ->
+                activity.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(focused.windowToken, 0)
+                focused.clearFocus()
+            }
+            container.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        }
+    }
+
+    private fun closeHiddenAlert() {
+        hiddenAlertDialog?.let { runCatching { it.dismiss() } }
+        hiddenAlertDialog = null
+    }
+
+    override fun formAction(action: FormAction) {
+        val screen = formScreen ?: return
+        runCatching { formReader.apply(screen, action) }
+        refreshForm()
+    }
+
+    /** Keeps the game's last picture to show behind the sheet. Game thread. */
+    private fun keepBackdrop(next: Displayable) {
+        if (next is Canvas) {
+            lastCanvas = next
+            backdropJob?.cancel()
+            _formBackdrop.value = null
+            return
+        }
+        if (_formBackdrop.value != null || backdropJob?.isActive == true) return
+        val canvas = lastCanvas ?: return
+        backdropJob = io.launch {
+            val picture = runCatching { canvas.screenShot.timeout(BACKDROP_TIMEOUT_MS, TimeUnit.MILLISECONDS).blockingGet() }.getOrNull()
+            if (picture != null && isActive) _formBackdrop.value = picture
+        }
+    }
+
     // --- Screenshot ----------------------------------------------------------------------
 
     override suspend fun takeScreenshot(): Boolean {
@@ -259,12 +374,20 @@ internal class CoreGameSession(
 
     // --- NineKey's keypad -------------------------------------------------------------
 
-    /** Keys held down right now, each with its repeat timer. */
-    private val heldKeys = mutableMapOf<GameKey, Runnable>()
+    /** A key held down right now: its repeat timer and when it went down. */
+    private class HeldKey(val repeat: Runnable, val since: Long)
+
+    /** Keys held down right now. A key stays here until its release has been sent. */
+    private val heldKeys = mutableMapOf<GameKey, HeldKey>()
+
+    /** Releases waiting for the key's shortest hold to pass; see [MIN_HOLD_MS]. */
+    private val lateReleases = mutableMapOf<GameKey, Runnable>()
 
     override fun pressKey(key: GameKey) {
         if (held) return
         val canvas = activity.current as? Canvas ?: return
+        // Pressed again before the last release went out: send that release first.
+        lateReleases[key]?.let { releaseKey(key, now = true) }
         if (heldKeys.containsKey(key)) return
         if (vibrateOnKey) ContextHolder.vibrateKey(KEY_FEEDBACK_MS)
         canvas.postKeyPressed(key.code)
@@ -276,18 +399,34 @@ internal class CoreGameSession(
                 main.postDelayed(this, REPEAT_INTERVALS.getOrElse(count++) { REPEAT_FAST_MS })
             }
         }
-        heldKeys[key] = repeat
+        heldKeys[key] = HeldKey(repeat, SystemClock.uptimeMillis())
         main.postDelayed(repeat, REPEAT_FIRST_MS)
     }
 
-    override fun releaseKey(key: GameKey) {
-        val repeat = heldKeys.remove(key) ?: return
-        main.removeCallbacks(repeat)
-        (activity.current as? Canvas)?.postKeyReleased(key.code)
+    override fun releaseKey(key: GameKey) = releaseKey(key, now = false)
+
+    /**
+     * Many games read their keys once a frame, so a press and release that both land between
+     * two frames are lost: a quick tap did nothing. A release is held back until the key has
+     * been down for [MIN_HOLD_MS], unless [now] says to send it straight away.
+     */
+    private fun releaseKey(key: GameKey, now: Boolean) {
+        val heldKey = heldKeys[key] ?: return
+        main.removeCallbacks(heldKey.repeat)
+        lateReleases.remove(key)?.let(main::removeCallbacks)
+        val wait = MIN_HOLD_MS - (SystemClock.uptimeMillis() - heldKey.since)
+        if (now || wait <= 0) {
+            heldKeys.remove(key)
+            (activity.current as? Canvas)?.postKeyReleased(key.code)
+            return
+        }
+        val release = Runnable { releaseKey(key, now = true) }
+        lateReleases[key] = release
+        main.postDelayed(release, wait)
     }
 
     private fun releaseAllKeys() {
-        heldKeys.keys.toList().forEach(::releaseKey)
+        heldKeys.keys.toList().forEach { releaseKey(it, now = true) }
     }
 
     override fun openKeypadEditor() {
@@ -370,6 +509,9 @@ internal class CoreGameSession(
             if (!drawn) main.post(::releaseAllKeys)
             _keypadUsable.value = drawn
         }
+        keepBackdrop(displayable)
+        // Runs after the core's own (posted) work for this screen, its alert dialog included.
+        main.post { showForm(displayable) }
         if (_started.value) return
         _started.value = true
         updateClock()
@@ -391,6 +533,8 @@ internal class CoreGameSession(
 
     override fun onFinishing() {
         main.removeCallbacks(checkpoint)
+        main.removeCallbacks(formRefresh)
+        main.post(::closeHiddenAlert)
         activityResumed = false
         updateClock()
         saveNow()
@@ -405,12 +549,18 @@ internal class CoreGameSession(
         private const val CHECKPOINT_MS = 30_000L
         private const val SURFACE_RESTART_MS = 100L
         private const val CAPTURE_TIMEOUT_MS = 3_000L
+        /** How often a game's list or form is read again for changes the game made to it. */
+        private const val FORM_REFRESH_MS = 250L
+        private const val BACKDROP_TIMEOUT_MS = 1_500L
 
         /** The core keypad's key feedback and repeat timing. */
         private const val KEY_FEEDBACK_MS = 50
         private const val REPEAT_FIRST_MS = 400L
         private val REPEAT_INTERVALS = longArrayOf(200, 400, 128, 128, 128, 128, 128)
         private const val REPEAT_FAST_MS = 80L
+
+        /** Shortest time a key stays down: one frame of a game running at about 8 frames a second. */
+        private const val MIN_HOLD_MS = 120L
     }
 }
 

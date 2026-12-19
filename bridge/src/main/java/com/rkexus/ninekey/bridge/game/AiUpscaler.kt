@@ -47,8 +47,27 @@ internal class AiUpscaler(
     private var tiles = 0
     private var totalMs = 0L
 
-    /** [src] redrawn at 3×, or null when the model can't run here (the caller uses ScaleFX). */
-    fun upscale(src: Bitmap): Result? {
+    /**
+     * The saved copy of [src] from an earlier start, or null. Never runs the model, so any
+     * thread may call it (the game's own, for pixels it draws once).
+     */
+    fun saved(src: Bitmap): Bitmap? {
+        if (unavailable) return null
+        val w = src.width
+        val h = src.height
+        val pixels = IntArray(w * h).also { src.getPixels(it, 0, w, 0, 0, w, h) }
+        val file = File(cacheDir, key(w, h, pixels) + ".png")
+        if (!file.isFile) return null
+        val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+        return BitmapFactory.decodeFile(file.path, options)
+    }
+
+    /**
+     * [src] redrawn at 3×, or null when the model can't run here (the caller uses ScaleFX).
+     * [tileable]: a small, solid picture may be a tile laid side by side with copies of itself;
+     * false for a picture known to be whole (pieces joined together).
+     */
+    fun upscale(src: Bitmap, tileable: Boolean = true): Result? {
         if (unavailable) return null
         val w = src.width
         val h = src.height
@@ -64,7 +83,7 @@ internal class AiUpscaler(
         val hasAlpha = pixels.any { (it ushr 24) != 0xFF }
         // Small, solid pictures are usually tiles laid side by side: their edges wrap around,
         // so the model draws each edge to meet the next copy and no seam shows between them.
-        val wrap = !hasAlpha && w <= WRAP_MAX && h <= WRAP_MAX
+        val wrap = tileable && !hasAlpha && w <= WRAP_MAX && h <= WRAP_MAX
         val rgb4 = run(bleed(pixels, w, h), w, h, wrap)
         val alpha4 = if (hasAlpha) {
             val a = FloatArray(w * h * 3)
@@ -97,6 +116,23 @@ internal class AiUpscaler(
         totalMs += SystemClock.elapsedRealtime() - start
         if (made % LOG_EVERY == 0) Log.i(TAG, "AI HD: $made made in $totalMs ms ($tiles tiles)")
         return Result(out, madeNow = true)
+    }
+
+    /**
+     * Saves [hd] as [src]'s copy, in place of one the model made for [src] alone: a piece's part
+     * of a joined picture. Later starts then draw the joined look from the first frame.
+     */
+    fun keep(src: Bitmap, hd: Bitmap) {
+        val w = src.width
+        val h = src.height
+        val pixels = IntArray(w * h).also { src.getPixels(it, 0, w, 0, 0, w, h) }
+        val name = key(w, h, pixels)
+        // Written beside it, then swapped in: the game's thread may be reading the old copy.
+        val part = File(cacheDir, "$name.part")
+        runCatching {
+            part.outputStream().use { hd.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (!part.renameTo(File(cacheDir, "$name.png"))) part.delete()
+        }
     }
 
     /** RGB (0..1, w×h×3) through the model tile by tile: 4× as big. */
