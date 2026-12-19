@@ -642,8 +642,12 @@ private fun ProfileModel.usesXbr() = shader?.fragment == XBR_FRAGMENT
 
 private fun ProfileModel.usesScaleFx() = shader?.fragment == SCALEFX_MARKER_FRAGMENT
 
+private fun ProfileModel.usesLcd() = shader?.fragment == LCD_FRAGMENT
+
+private fun ProfileModel.usesCrt() = shader?.fragment == CRT_FRAGMENT
+
 /** The filters that need shaders, which only the core's OpenGL graphics mode runs. */
-private val Filter.needsShaders get() = this == Filter.Xbr || this == Filter.ScaleFx
+private val Filter.needsShaders get() = this == Filter.Xbr || this == Filter.ScaleFx || this == Filter.Lcd || this == Filter.Crt
 
 // The core's scale types: 0 = no scaling (times screenScaleRatio %), 1 = fit, 2 = stretch.
 private fun ProfileModel.look(): Look {
@@ -656,6 +660,8 @@ private fun ProfileModel.look(): Look {
     val filter = when {
         usesXbr() -> Filter.Xbr
         usesScaleFx() -> Filter.ScaleFx
+        usesLcd() -> Filter.Lcd
+        usesCrt() -> Filter.Crt
         screenFilter -> Filter.Smoothing
         else -> Filter.None
     }
@@ -664,16 +670,28 @@ private fun ProfileModel.look(): Look {
 
 private fun ProfileModel.applyLook(look: Look, fit: ScreenFit) {
     screenFilter = look.filter == Filter.Smoothing
+    // u_setting.x tells the shaders how big each game pixel is on screen.
+    val scale = when (look.scaling) {
+        Scaling.WholeNumber -> look.wholeScale.toFloat()
+        Scaling.OriginalSize -> 1f
+        Scaling.Fit, Scaling.Stretch -> fit.fitScale
+    }
     if (look.filter == Filter.Xbr) {
-        // u_setting.x tells the shader how big each game pixel is on screen.
-        val scale = when (look.scaling) {
-            Scaling.WholeNumber -> look.wholeScale.toFloat()
-            Scaling.OriginalSize -> 1f
-            Scaling.Fit, Scaling.Stretch -> fit.fitScale
-        }
         shader = ShaderInfo("xBR-lv2", "Hyllian").apply {
             vertex = XBR_VERTEX
             fragment = XBR_FRAGMENT
+            values = floatArrayOf(scale, 0f, 0f, 0f)
+        }
+    } else if (look.filter == Filter.Lcd) {
+        shader = ShaderInfo("LCD", "NineKey").apply {
+            vertex = LOOK_VERTEX
+            fragment = LCD_FRAGMENT
+            values = floatArrayOf(scale, 0f, 0f, 0f)
+        }
+    } else if (look.filter == Filter.Crt) {
+        shader = ShaderInfo("CRT", "NineKey").apply {
+            vertex = LOOK_VERTEX
+            fragment = CRT_FRAGMENT
             values = floatArrayOf(scale, 0f, 0f, 0f)
         }
     } else if (look.filter == Filter.ScaleFx) {
@@ -682,7 +700,7 @@ private fun ProfileModel.applyLook(look: Look, fit: ScreenFit) {
             vertex = SCALEFX_MARKER_VERTEX
             fragment = SCALEFX_MARKER_FRAGMENT
         }
-    } else if (usesXbr() || usesScaleFx()) {
+    } else if (usesXbr() || usesScaleFx() || usesLcd() || usesCrt()) {
         // Only NineKey's own shaders are removed; one the user set up in the core stays.
         shader = null
     }

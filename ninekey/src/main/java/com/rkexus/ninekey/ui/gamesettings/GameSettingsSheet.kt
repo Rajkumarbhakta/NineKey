@@ -57,6 +57,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -204,6 +206,18 @@ fun GameSettingsContent(
                             else "Needs the OpenGL graphics mode, which this game doesn’t use",
                             enabled = settings.xbrAvailable,
                         ) to Filter.ScaleFx,
+                        Choice(
+                            "LCD",
+                            if (settings.xbrAvailable) "A thin grid between the pixels, like a small handset display"
+                            else "Needs the OpenGL graphics mode, which this game doesn’t use",
+                            enabled = settings.xbrAvailable,
+                        ) to Filter.Lcd,
+                        Choice(
+                            "CRT",
+                            if (settings.xbrAvailable) "Bright scanlines with dark gaps, like a tube screen"
+                            else "Needs the OpenGL graphics mode, which this game doesn’t use",
+                            enabled = settings.xbrAvailable,
+                        ) to Filter.Crt,
                     ),
                     selected = settings.filter,
                     onBack = { page = Page.Main },
@@ -357,6 +371,8 @@ private fun filterLabel(s: GameSettings): String = when (s.filter) {
     Filter.Smoothing -> "Smoothing"
     Filter.Xbr -> "xBR ${scaleLabel(s.shownScale())}"
     Filter.ScaleFx -> "ScaleFX"
+    Filter.Lcd -> "LCD"
+    Filter.Crt -> "CRT"
 }
 
 /** How big each game pixel is on screen with the current scaling. */
@@ -413,13 +429,16 @@ private fun LivePreview(settings: GameSettings, modifier: Modifier = Modifier) {
     val (image, quality) = when {
         settings.filter == Filter.Xbr && xbr != null -> xbr to FilterQuality.Low
         settings.filter == Filter.ScaleFx && scaleFx != null -> scaleFx to FilterQuality.Low
-        settings.filter == Filter.None -> art to FilterQuality.None
+        settings.filter == Filter.None || settings.filter == Filter.Lcd || settings.filter == Filter.Crt -> art to FilterQuality.None
         else -> art to FilterQuality.Low
     }
     Box(modifier.clip(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             drawRect(PreviewBackground)
             drawArt(image, scale, quality)
+            if (settings.filter == Filter.Lcd || settings.filter == Filter.Crt) {
+                drawScreenLook(settings.filter, art, scale)
+            }
         }
     }
 }
@@ -433,6 +452,32 @@ private fun DrawScope.drawArt(art: ImageBitmap, fraction: Float, quality: Filter
         dstSize = IntSize(w, h),
         filterQuality = quality,
     )
+}
+
+/** The LCD grid or CRT scanlines over the preview picture, one cell per game pixel. */
+private fun DrawScope.drawScreenLook(filter: Filter, art: ImageBitmap, fraction: Float) {
+    val w = size.width * fraction
+    val h = size.height * fraction
+    val left = (size.width - w) / 2
+    val cellW = w / art.width
+    val cellH = h / art.height
+    val line = Color.Black.copy(alpha = 0.35f)
+    if (cellH < 2f) return
+    val thickness = (cellH * 0.3f).coerceIn(1f, 3f)
+    for (row in 0..art.height) {
+        val y = row * cellH
+        if (filter == Filter.Crt) {
+            // Dark gap between the rows, brighter in the middle of each row.
+            drawRect(line, Offset(left, y - cellH * 0.25f), Size(w, cellH * 0.5f))
+        } else {
+            drawRect(line, Offset(left, y - thickness / 2), Size(w, thickness))
+        }
+    }
+    if (filter == Filter.Lcd) {
+        for (column in 0..art.width) {
+            drawRect(line, Offset(left + column * cellW - thickness / 2, 0f), Size(thickness, h))
+        }
+    }
 }
 
 private val PreviewBackground = Color(0xFF05100B)

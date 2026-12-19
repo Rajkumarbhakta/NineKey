@@ -31,6 +31,12 @@ enum class Filter {
 
     /** Sp00kyFox's ScaleFX: smooth edges made only of the game's own colours (NineKey's renderer). */
     ScaleFx,
+
+    /** NineKey's LCD look: a thin dark grid between the game's pixels, like a small handset display. */
+    Lcd,
+
+    /** NineKey's CRT look: bright scanlines with dark gaps and a little sideways blending. */
+    Crt,
 }
 
 enum class Scaling {

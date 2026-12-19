@@ -1268,3 +1268,10 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 **Done:** four corner brackets in the disc mark the diagonals and light up with the two arrows when pressed; the eight directions share the circle (45° each) in this mode (the usual wedges stay when both pads show); * and # appear in the bottom corners beside the disc (`DPAD_ONLY_NUMBER_KEYS`), 115 % size, hideable in the editor; the editor preview shows them.
 
 **Checked (emulator, Sonic):** layout matches the sketch; holding the up-left zone lit the bracket plus Up and Left; editor preview; no crash. **Phone (R9ZY30X6A8H):** layout as in the sketch; holding the up-left zone lit the bracket with Up and Left; no crash; Sonic's keypad choice put back to Number pad only. **Not checked:** landscape (the * and # sit with the number keys' own positions); that * and # reach a game.
+
+### LCD and CRT screen looks (2026-12-19)
+**Decided with Rajkumar:** LCD and CRT go into the existing **Screen filter** list (one filter at a time, not a separate page); both looks first.
+
+**Done:** `Filter.Lcd` and `Filter.Crt`; three NineKey shaders in `bridge/src/main/assets/ninekey-shaders` (`pixel.vsh`, `lcd.fsh`, `crt.fsh`, written for NineKey, no ported code) installed with xBR's; `CoreBridge` writes the shader and the game's on-screen scale to `u_setting.x` like xBR; software-graphics games fall back to Smoothing; rows in the filter list (disabled without the OpenGL mode); the live preview draws the grid or scanlines.
+
+**Checked (emulator, Sonic):** LCD grid at 4× (tuned from too heavy to a light grid), CRT scanlines at 4× and with Fit to screen (non-whole scale), preview for both, Reset goes back; no crash. **Phone (R9ZY30X6A8H):** CRT (Fit to screen) and LCD both draw in Sonic, no crash; Sonic reset to default afterwards. **Not checked:** a game in software graphics mode (should show the rows disabled); 3D games.
