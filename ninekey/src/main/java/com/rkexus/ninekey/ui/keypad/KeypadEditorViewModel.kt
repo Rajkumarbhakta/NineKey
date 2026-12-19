@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rkexus.ninekey.bridge.KeyGroup
+import com.rkexus.ninekey.bridge.KeyPlacement
 import com.rkexus.ninekey.bridge.KeypadKey
 import com.rkexus.ninekey.bridge.KeypadLayout
 import com.rkexus.ninekey.bridge.KeypadOrientation
@@ -29,6 +31,9 @@ import kotlinx.coroutines.launch
 sealed interface KeypadSelection {
     data class Key(val key: KeypadKey) : KeypadSelection
     data object AllKeys : KeypadSelection
+
+    /** A whole part of the keypad (the number pad) moved and sized as one. */
+    data class Group(val group: KeyGroup) : KeypadSelection
 }
 
 /**
@@ -139,6 +144,99 @@ class KeypadEditorViewModel @AssistedInject constructor(
                 change { it.replace(placement.copy(opacity = opacity)) }
             }
             KeypadSelection.AllKeys -> change { l -> l.copy(keys = l.keys.map { it.copy(opacity = opacity) }) }
+            is KeypadSelection.Group -> change { l ->
+                l.copy(keys = l.keys.map { if (it.key.group == selection.group) it.copy(opacity = opacity) else it })
+            }
+        }
+    }
+
+    /** A tap on a key (or on empty space with null): selects it, but a tap inside the selected group keeps the group. */
+    fun tapKey(key: KeypadKey?) {
+        val current = selection
+        selection = when {
+            key == null -> null
+            current is KeypadSelection.Group && current.group == key.group -> current
+            else -> KeypadSelection.Key(key)
+        }
+    }
+
+    private fun groupKeys(group: KeyGroup) = layout.keysInUse.filter { it.key.group == group }
+
+    /** The group's average size (1 = 100 %). */
+    fun groupScale(group: KeyGroup): Float = groupKeys(group).map { it.scale }.average().toFloat()
+
+    private class Box(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+    private fun boundsOf(keys: List<KeyPlacement>, width: Float, height: Float): Box? {
+        if (keys.isEmpty()) return null
+        val boxes = keys.map {
+            val (cx, cy) = it.centerIn(width, height)
+            Box(cx - it.widthDp / 2, cy - it.heightDp / 2, cx + it.widthDp / 2, cy + it.heightDp / 2)
+        }
+        return Box(boxes.minOf { it.left }, boxes.minOf { it.top }, boxes.maxOf { it.right }, boxes.maxOf { it.bottom })
+    }
+
+    /** The group's outline in dp from the screen's top-left corner, for the selection marks. */
+    fun groupBounds(group: KeyGroup, width: Float, height: Float): List<Float>? =
+        boundsOf(groupKeys(group), width, height)?.let { listOf(it.left, it.top, it.right, it.bottom) }
+
+    private var groupDragBase: List<KeyPlacement> = emptyList()
+
+    /** Call when a drag of the whole group starts; the drag then moves it from where it is now. */
+    fun beginGroupDrag(group: KeyGroup) {
+        beginChange()
+        groupDragBase = groupKeys(group)
+    }
+
+    /** Moves the group [dx], [dy] dp from where the drag started, staying on screen. */
+    fun dragGroup(group: KeyGroup, dx: Float, dy: Float, width: Float, height: Float) {
+        val base = groupDragBase.ifEmpty { return }
+        val box = boundsOf(base, width, height) ?: return
+        var mx = dx
+        var my = dy
+        if (snapToGrid) {
+            mx = snap(box.left + dx) - box.left
+            my = snap(box.top + dy) - box.top
+        }
+        mx = mx.coerceIn(-box.left, width - box.right)
+        my = my.coerceIn(-box.top, height - box.bottom)
+        change { l ->
+            l.copy(keys = l.keys.map { key ->
+                val start = base.firstOrNull { it.key == key.key } ?: return@map key
+                val (cx, cy) = start.centerIn(width, height)
+                start.movedTo(cx + mx, cy + my, width, height)
+            })
+        }
+    }
+
+    /** Sizes the whole group so its keys average [scale], keeping their arrangement and its centre. */
+    fun setGroupScale(group: KeyGroup, scale: Float, width: Float, height: Float) {
+        val keys = groupKeys(group)
+        val box = boundsOf(keys, width, height) ?: return
+        val average = keys.map { it.scale }.average().toFloat()
+        // The biggest and smallest keys still have to stay within the limits.
+        val factor = (scale / average).coerceIn(
+            KeyPlacement.MIN_SCALE / keys.minOf { it.scale },
+            KeyPlacement.MAX_SCALE / keys.maxOf { it.scale },
+        )
+        val centreX = (box.left + box.right) / 2
+        val centreY = (box.top + box.bottom) / 2
+        // Where the group's outline ends up, to keep it on screen.
+        val halfW = (box.right - box.left) / 2 * factor
+        val halfH = (box.bottom - box.top) / 2 * factor
+        val shiftX = (halfW - centreX).coerceAtLeast(0f) - (centreX + halfW - width).coerceAtLeast(0f)
+        val shiftY = (halfH - centreY).coerceAtLeast(0f) - (centreY + halfH - height).coerceAtLeast(0f)
+        change { l ->
+            l.copy(keys = l.keys.map { key ->
+                if (key.key.group != group) return@map key
+                val (cx, cy) = key.centerIn(width, height)
+                key.copy(scale = key.scale * factor).movedTo(
+                    centreX + (cx - centreX) * factor + shiftX,
+                    centreY + (cy - centreY) * factor + shiftY,
+                    width,
+                    height,
+                )
+            })
         }
     }
 
@@ -149,6 +247,8 @@ class KeypadEditorViewModel @AssistedInject constructor(
         change { it.copy(shown = shown) }
         val key = (selection as? KeypadSelection.Key)?.key
         if (key != null && !shown.includes(key.group)) selection = null
+        val group = (selection as? KeypadSelection.Group)?.group
+        if (group != null && !shown.includes(group)) selection = null
     }
 
     /** Hides the key while playing, or brings it back. */

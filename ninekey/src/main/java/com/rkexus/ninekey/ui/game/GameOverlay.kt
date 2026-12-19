@@ -208,6 +208,7 @@ fun GameOverlay(
                     else layout.portraitRoomToKeepDp(
                         pictureAreaW, maxHeight.value, strip, screen.width, screen.height, scaling, settings?.wholeScale ?: 0, density,
                         fitToRoom = skinOn,
+                        stackBoth = skinOn,
                     )
                 }
             }

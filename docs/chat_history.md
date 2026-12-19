@@ -1252,3 +1252,12 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 **Checked (emulator):** press effect on key 5; Both with the skin off (FormTest) and on (Sonic); Silver in landscape on Sonic; no crashes. **Phone (R9ZY30X6A8H):** Graphite on Sonic in portrait (D-pad only): handset, keys, soft key and OK reached the game and passed to the map; landscape: handset with soft keys and D-pad on the left, number pad on the right; no crash. Rotation settings and the skin file restored.
 
 **Not checked:** landscape with the keypad editor; Ocean/Coral in landscape; text-box sheets over a skin; TalkBack.
+
+### Both side by side without a skin; whole number pad in the editor (same day)
+**Rajkumar asked:** without a skin, Both should put the D-pad and number pad side by side, not stacked; and let the user choose the whole number pad to move or resize it.
+
+**Done**
+- Stacking is now only for a phone skin (`stackBoth` in `KeypadFill.kt`); without a skin portrait Both is the player's own layout again (side by side by default), so keys can be dragged.
+- Editor: select a number key, tap **Whole pad**, then drag any number key to move all twelve, and use the Size slider to size them together (around their centre, kept on screen) and Opacity; **Single keys** goes back. Undo works for both. Hidden when a pad fills the screen (locked).
+
+**Checked (emulator, Sonic):** Both without a skin side by side with the new keys; whole-pad move, size 65 % and 160 %, saved and applied in the game; Reset restored it; Silver skin stacked the pads. No crashes. **Phone (R9ZY30X6A8H):** Both in the editor, Whole pad, drag moved the pad; closed without saving so Sonic's layout is unchanged; no crash. **Not checked:** whole-pad in landscape; TalkBack for the group.

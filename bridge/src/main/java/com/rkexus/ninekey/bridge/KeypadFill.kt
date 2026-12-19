@@ -6,12 +6,13 @@ import kotlin.math.min
  * "Fill the screen" in portrait: a keypad that shows only the D-pad or only the number pad has
  * the pad centred in the free area under the game's picture and made as big as it fits,
  * the soft keys sit in that area's top corners, and the extra keys the player shows (A, B,
- * Call, End) make a centred row under them. With both pads the D-pad sits on top, centred, with
- * the soft keys at its sides, and the number pad fills the width under it, as on a phone. The
- * player's own placements are not changed; this only gives the layout to draw in portrait, so
- * landscape keeps them.
+ * Call, End) make a centred row under them. With both pads that only happens when [stackBoth]
+ * is set (a phone skin is on): the D-pad sits on top, centred, with the soft keys at its sides, and
+ * the number pad fills the width under it, as on a phone. Without a skin both pads keep the
+ * player's own placements (side by side by default). The player's own placements are never
+ * changed; this only gives the layout to draw in portrait, so landscape keeps them.
  */
-val KeypadLayout.fillsFreeArea: Boolean get() = true
+fun KeypadLayout.fillsFreeArea(stackBoth: Boolean): Boolean = shown != KeysShown.Both || stackBoth
 
 /** The free area is too short for a useful pad, so the player's own layout is used instead. */
 private const val MIN_PAD_HEIGHT_DP = 96f
@@ -31,11 +32,12 @@ private const val SOFT_KEY_X_DP = 68f
  * This layout with its pad filling the free area that starts [freeTop] dp from the top of an
  * [areaW] × [areaH] dp area; the same layout when it shows both pads or nothing is free.
  */
-fun KeypadLayout.fillingFreeArea(areaW: Float, areaH: Float, freeTop: Float): KeypadLayout =
-    filledOrNull(areaW, areaH, freeTop) ?: this
+fun KeypadLayout.fillingFreeArea(areaW: Float, areaH: Float, freeTop: Float, stackBoth: Boolean = false): KeypadLayout =
+    filledOrNull(areaW, areaH, freeTop, stackBoth) ?: this
 
-/** Like [fillingFreeArea], but null when the pad doesn't fill (both pads shown, or too little room). */
-fun KeypadLayout.filledOrNull(areaW: Float, areaH: Float, freeTop: Float): KeypadLayout? {
+/** Like [fillingFreeArea], but null when the pad doesn't fill (both pads shown without [stackBoth], or too little room). */
+fun KeypadLayout.filledOrNull(areaW: Float, areaH: Float, freeTop: Float, stackBoth: Boolean = false): KeypadLayout? {
+    if (!fillsFreeArea(stackBoth)) return null
     if (shown == KeysShown.Both) return bothPadsArranged(areaW, areaH, freeTop)
 
     // Soft keys: the top row of the free area, left and right.
@@ -250,9 +252,10 @@ fun KeypadLayout.portraitRoomToKeepDp(
     wholeScale: Int,
     density: Float,
     fitToRoom: Boolean = false,
+    stackBoth: Boolean = false,
 ): Float {
     val shrinks = scaling == Scaling.Fit || (scaling == Scaling.WholeNumber && wholeScale > 1)
-    if (!fillsFreeArea || !shrinks || gameW <= 0 || gameH <= 0) return 0f
+    if (!fillsFreeArea(stackBoth) || !shrinks || gameW <= 0 || gameH <= 0) return 0f
     // The extra keys on screen take a row of their own above the pad.
     val extraRow = keysInUse.filter { it.key.group == KeyGroup.Extra && !it.hidden }
         .maxOfOrNull { it.heightDp + ROW_GAP_DP } ?: 0f

@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.rkexus.ninekey.bridge.KeyGroup
 import com.rkexus.ninekey.bridge.KeyPlacement
 import com.rkexus.ninekey.bridge.KeypadKey
 import com.rkexus.ninekey.bridge.KeypadLayout
@@ -183,14 +184,14 @@ fun KeypadEditor(
                 0f
             }
             val filled = if (viewModel.orientation == KeypadOrientation.Portrait) {
-                viewModel.layout.filledOrNull(screen.first, screen.second, portraitPreviewBottom(screen.first, screen.second, preview, kept, viewModel.forehead, viewModel.aside))
+                viewModel.layout.filledOrNull(screen.first, screen.second, portraitPreviewBottom(screen.first, screen.second, preview, kept, viewModel.forehead, viewModel.aside), stackBoth = viewModel.forehead > 0f)
             } else {
                 null
             }
             val controls: @Composable () -> Unit = {
                 OrientationTabs(viewModel.orientation, { viewModel.orientation = it; viewModel.selection = null }, Modifier.padding(horizontal = 16.dp))
                 KeysShownGroup(viewModel.layout.shown, viewModel::setShown, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
-                SelectionPanel(viewModel, filled != null, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+                SelectionPanel(viewModel, filled != null, screen, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
             }
             val editorScreen: @Composable () -> Unit = {
                 if (viewModel.loaded) {
@@ -208,9 +209,13 @@ fun KeypadEditor(
                         preview = preview,
                         iconPath = iconPath,
                         selected = (viewModel.selection as? KeypadSelection.Key)?.key,
-                        onSelect = { viewModel.selection = it?.let(KeypadSelection::Key) },
+                        selectedGroup = (viewModel.selection as? KeypadSelection.Group)?.group,
+                        groupBounds = { g -> viewModel.groupBounds(g, screen.first, screen.second) },
+                        onSelect = viewModel::tapKey,
                         onDragStart = viewModel::beginChange,
                         onMove = { k, cx, cy -> viewModel.moveKey(k, cx, cy, screen.first, screen.second) },
+                        onGroupDragStart = viewModel::beginGroupDrag,
+                        onMoveGroup = { g, dx, dy -> viewModel.dragGroup(g, dx, dy, screen.first, screen.second) },
                     )
                 } else {
                     LoadingIndicator()
@@ -351,7 +356,7 @@ fun KeysShownGroup(selected: KeysShown, onSelect: (KeysShown) -> Unit, modifier:
 
 /** Design 12: "Key 5 selected" with Size and Opacity sliders; a hint when nothing is selected. */
 @Composable
-private fun SelectionPanel(viewModel: KeypadEditorViewModel, locked: Boolean, modifier: Modifier = Modifier) {
+private fun SelectionPanel(viewModel: KeypadEditorViewModel, locked: Boolean, screen: Pair<Float, Float>, modifier: Modifier = Modifier) {
     val selection = viewModel.selection
     val placement = (selection as? KeypadSelection.Key)?.let { viewModel.layout.placement(it.key) }
     Surface(
@@ -369,6 +374,12 @@ private fun SelectionPanel(viewModel: KeypadEditorViewModel, locked: Boolean, mo
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
                             modifier = Modifier.weight(1f),
                         )
+                        if (!locked && placement.key.group == KeyGroup.NumberPad) {
+                            // All twelve number keys moved and sized together.
+                            TextButton(onClick = { viewModel.selection = KeypadSelection.Group(KeyGroup.NumberPad) }) {
+                                Text("Whole pad")
+                            }
+                        }
                         TextButton(onClick = { viewModel.setHidden(placement.key, !placement.hidden) }) {
                             Text(if (placement.hidden) "Show key" else "Hide key")
                         }
@@ -388,6 +399,27 @@ private fun SelectionPanel(viewModel: KeypadEditorViewModel, locked: Boolean, mo
                         viewModel.setOpacity(selection, it)
                     }
                 }
+                selection is KeypadSelection.Group && !locked -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Number pad selected",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { viewModel.selection = null }) { Text("Single keys") }
+                    }
+                    PercentSlider("Size", viewModel.groupScale(selection.group), KeyPlacement.MIN_SCALE..KeyPlacement.MAX_SCALE, viewModel::beginChange) {
+                        viewModel.setGroupScale(selection.group, it, screen.first, screen.second)
+                    }
+                    PercentSlider("Opacity", viewModel.layout.keysInUse.filter { it.key.group == selection.group }.map { it.opacity }.average().toFloat(), KeyPlacement.MIN_OPACITY..1f, viewModel::beginChange) {
+                        viewModel.setOpacity(selection, it)
+                    }
+                    Text(
+                        "Drag any number key to move the whole pad.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 selection == KeypadSelection.AllKeys -> {
                     Text("All keys", style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
                     val opacity = viewModel.layout.keys.map { it.opacity }.average().toFloat()
@@ -401,7 +433,7 @@ private fun SelectionPanel(viewModel: KeypadEditorViewModel, locked: Boolean, mo
                         if (locked) {
                             "This pad fills the screen under the game. Choose Both to place keys yourself; your positions are kept."
                         } else {
-                            "Drag keys to move them. Each key has its own size and opacity."
+                            "Drag keys to move them. Each key has its own size and opacity. Select a number key, then Whole pad, to move or size the number pad as one."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -475,10 +507,16 @@ private fun EditorScreen(
     preview: ImageBitmap?,
     iconPath: String?,
     selected: KeypadKey?,
+    /** A whole group (the number pad) is selected: dragging any of its keys moves them all. */
+    selectedGroup: KeyGroup?,
+    groupBounds: (KeyGroup) -> List<Float>?,
     onSelect: (KeypadKey?) -> Unit,
     onDragStart: () -> Unit,
     onMove: (KeypadKey, Float, Float) -> Unit,
+    onGroupDragStart: (KeyGroup) -> Unit,
+    onMoveGroup: (KeyGroup, Float, Float) -> Unit,
 ) {
+    val groupSelected by rememberUpdatedState(selectedGroup)
     BoxWithConstraints(
         Modifier
             .aspectRatio(screenW / screenH)
@@ -520,21 +558,39 @@ private fun EditorScreen(
                         if (locked) return@pointerInput
                         var cx = 0f
                         var cy = 0f
+                        var gx = 0f
+                        var gy = 0f
+                        // Dragging a key of the selected group moves the whole group.
+                        fun inGroup() = groupSelected != null && current.key.group == groupSelected
                         detectDragGestures(
                             onDragStart = {
-                                onSelect(current.key)
-                                onDragStart()
-                                val (l, t) = current.topLeftIn(screenW, screenH)
-                                cx = l + current.widthDp / 2
-                                cy = t + current.heightDp / 2
+                                if (inGroup()) {
+                                    gx = 0f
+                                    gy = 0f
+                                    onGroupDragStart(current.key.group)
+                                } else {
+                                    onSelect(current.key)
+                                    onDragStart()
+                                    val (l, t) = current.topLeftIn(screenW, screenH)
+                                    cx = l + current.widthDp / 2
+                                    cy = t + current.heightDp / 2
+                                }
                             },
                         ) { change, amount ->
                             change.consume()
                             with(density) {
-                                cx += amount.x.toDp().value / k
-                                cy += amount.y.toDp().value / k
+                                val dx = amount.x.toDp().value / k
+                                val dy = amount.y.toDp().value / k
+                                if (inGroup()) {
+                                    gx += dx
+                                    gy += dy
+                                    onMoveGroup(current.key.group, gx, gy)
+                                } else {
+                                    cx += dx
+                                    cy += dy
+                                    onMove(current.key, cx, cy)
+                                }
                             }
-                            onMove(current.key, cx, cy)
                         }
                     },
             ) {
@@ -547,6 +603,10 @@ private fun EditorScreen(
                 }
             }
         } }
+        // The whole group selected: one outline round all its keys (it takes no touches).
+        selectedGroup?.let(groupBounds)?.let { (l, t, r, b) ->
+            Box(Modifier.offset((l * k).dp, (t * k).dp)) { SelectionMarks((r - l) * k, (b - t) * k) }
+        }
     }
 }
 
@@ -702,5 +762,6 @@ private fun portraitPreviewRoom(layout: KeypadLayout, screenW: Float, screenH: F
     val ratio = preview?.let { it.width.toFloat() / it.height } ?: (3f / 4f)
     return layout.portraitRoomToKeepDp(
         screenW - 2 * aside, screenH, PORTRAIT_MENU_STRIP_DP + forehead, 1000, (1000 / ratio).roundToInt(), Scaling.Fit, 0, 1f,
+        stackBoth = forehead > 0f,
     )
 }

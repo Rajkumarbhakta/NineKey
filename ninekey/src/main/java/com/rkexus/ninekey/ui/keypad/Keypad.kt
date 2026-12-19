@@ -50,7 +50,7 @@ fun Keypad(
     BoxWithConstraints(modifier) {
         val areaW = maxWidth.value
         val areaH = maxHeight.value
-        val shown = fillBelowGame?.invoke(areaW, areaH)?.let { layout.fillingFreeArea(areaW, areaH, it) } ?: layout
+        val shown = fillBelowGame?.invoke(areaW, areaH)?.let { layout.fillingFreeArea(areaW, areaH, it, stackBoth = style.skin != null) } ?: layout
         shown.visibleKeys.forEach { placement -> key(placement.key) {
             val (left, top) = placement.topLeftIn(areaW, areaH)
             var pressed by remember { mutableStateOf(emptySet<GameKey>()) }
