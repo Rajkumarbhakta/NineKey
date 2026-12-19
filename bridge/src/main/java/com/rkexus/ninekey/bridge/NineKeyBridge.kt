@@ -129,6 +129,7 @@ interface NineKeyBridge {
         showFrameRate: Boolean? = null,
         hdGraphics: HdGraphics? = null,
         internet: Boolean? = null,
+        phoneSkin: PhoneSkin? = null,
     )
 
     /**

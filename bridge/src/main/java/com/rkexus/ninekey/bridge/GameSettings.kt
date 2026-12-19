@@ -62,6 +62,8 @@ data class GameSettings(
     val hdGraphics: HdGraphics = HdGraphics.Off,
     /** Whether the game may use the internet. Off for every game until the player turns it on. */
     val internet: Boolean = false,
+    /** The handset drawn around the game in portrait; [PhoneSkin.Off] for none. Applies at once, also while playing. */
+    val phoneSkin: PhoneSkin = PhoneSkin.Off,
     /** The whole-number scale used on this phone, e.g. 4. */
     val wholeScale: Int,
     /** How many times bigger the game's screen is when fitted to this phone's screen, e.g. 4.5. */

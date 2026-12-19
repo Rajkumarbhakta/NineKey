@@ -429,6 +429,7 @@ internal class CoreBridge @Inject constructor(
         showFrameRate: Boolean?,
         hdGraphics: HdGraphics?,
         internet: Boolean?,
+        phoneSkin: PhoneSkin?,
     ) {
         withContext(Dispatchers.IO) {
             val profile = loadOrCreateProfile(key) ?: return@withContext
@@ -444,6 +445,7 @@ internal class CoreBridge @Inject constructor(
             ProfilesManager.saveConfig(profile)
             hdGraphics?.let { writeHdGraphics(configDir(key), it) }
             internet?.let { writeInternet(configDir(key), it) }
+            phoneSkin?.let { writePhoneSkin(configDir(key), it) }
         }
         metaDao.insertIfMissing(GameMeta(gameKey = key))
         if (scaling != null || filter != null) metaDao.setLookTuned(key, true)
@@ -483,6 +485,7 @@ internal class CoreBridge @Inject constructor(
             showFrameRate = profile.showFps,
             hdGraphics = readHdGraphics(configDir(key)),
             internet = readInternet(configDir(key)),
+            phoneSkin = readPhoneSkin(configDir(key)),
             wholeScale = fit.wholeScale,
             fitScale = fit.fitScale,
             autoPicks = fit.autoPicks,

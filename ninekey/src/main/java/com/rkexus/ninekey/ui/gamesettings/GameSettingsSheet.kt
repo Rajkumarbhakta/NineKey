@@ -78,6 +78,8 @@ import com.rkexus.ninekey.bridge.GameSettings
 import com.rkexus.ninekey.bridge.AiModelItem
 import com.rkexus.ninekey.bridge.AiModelState
 import com.rkexus.ninekey.bridge.HdGraphics
+import com.rkexus.ninekey.bridge.PhoneSkin
+import com.rkexus.ninekey.ui.skin.PhoneSkinSwatch
 import com.rkexus.ninekey.ui.firstStartHint
 import com.rkexus.ninekey.bridge.Preset
 import com.rkexus.ninekey.bridge.Scaling
@@ -129,13 +131,14 @@ fun GameSettingsSheet(
                 onShowFrameRate = viewModel::setShowFrameRate,
                 onInternet = viewModel::setInternet,
                 onHdGraphics = viewModel::setHdGraphics,
+                onPhoneSkin = viewModel::setPhoneSkin,
                 onReset = viewModel::reset,
             )
         }
     }
 }
 
-private enum class Page { Main, Filter, Scaling, Hd }
+private enum class Page { Main, Filter, Scaling, Hd, Skin }
 
 @Composable
 fun GameSettingsContent(
@@ -150,6 +153,7 @@ fun GameSettingsContent(
     onShowFrameRate: (Boolean) -> Unit,
     onInternet: (Boolean) -> Unit,
     onHdGraphics: (HdGraphics) -> Unit,
+    onPhoneSkin: (PhoneSkin) -> Unit,
     onReset: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf(Page.Main) }
@@ -180,6 +184,7 @@ fun GameSettingsContent(
                     onShowFrameRate = onShowFrameRate,
                     onInternet = onInternet,
                     onOpenHd = { page = Page.Hd },
+                    onOpenSkin = { page = Page.Skin },
                     onReset = onReset,
                 )
                 Page.Filter -> ChoicePage(
@@ -242,6 +247,20 @@ fun GameSettingsContent(
                     onSelect = { onHdGraphics(it); page = Page.Main },
                     footnote = "Changes apply the next time the game starts. More AI models can be downloaded in Settings › Storage.",
                 )
+                Page.Skin -> ChoicePage(
+                    title = "Phone skin",
+                    options = PhoneSkin.entries.map { skin ->
+                        Choice(
+                            skin.label,
+                            if (skin.isOn) "A ${skin.label.lowercase()} handset around the game" else "Just the game and the NineKey keypad",
+                            trailing = { PhoneSkinSwatch(skin) },
+                        ) to skin
+                    },
+                    selected = settings.phoneSkin,
+                    onBack = { page = Page.Main },
+                    onSelect = { onPhoneSkin(it); page = Page.Main },
+                    footnote = "Shown in portrait. It needs a picture that isn’t stretched, and changes at once.",
+                )
             }
         }
     }
@@ -260,6 +279,7 @@ private fun MainPage(
     onShowFrameRate: (Boolean) -> Unit,
     onInternet: (Boolean) -> Unit,
     onOpenHd: () -> Unit,
+    onOpenSkin: () -> Unit,
     onReset: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -288,7 +308,7 @@ private fun MainPage(
             SettingRow(NineKeyIcons.Grid, "Screen filter", filterLabel(settings), onClick = onOpenFilter)
             SettingRow(NineKeyIcons.Screen, "Scaling", scalingLabel(settings), onClick = onOpenScaling)
             SettingRow(NineKeyIcons.Sparkle, "HD graphics", hdLabel(settings.hdGraphics, aiModels), onClick = onOpenHd)
-            SettingRow(NineKeyIcons.Phone, "Phone skin", "Coming soon", onClick = null)
+            SettingRow(NineKeyIcons.Phone, "Phone skin", settings.phoneSkin.label, onClick = onOpenSkin)
             SettingRow(NineKeyIcons.Music, "Music", "Coming soon", onClick = null)
             SwitchRow(NineKeyIcons.Vibration, "Vibration", "Short buzz on key press", settings.vibration, onVibration)
             SwitchRow(NineKeyIcons.Gauge, "Show frame rate", "Frames per second, top left", settings.showFrameRate, onShowFrameRate)
@@ -516,7 +536,13 @@ private fun SwitchRow(icon: ImageVector, title: String, subtitle: String, on: Bo
     }
 }
 
-private data class Choice(val title: String, val subtitle: String, val enabled: Boolean = true)
+private data class Choice(
+    val title: String,
+    val subtitle: String,
+    val enabled: Boolean = true,
+    /** A small picture at the end of the row. */
+    val trailing: (@Composable () -> Unit)? = null,
+)
 
 private const val XBR_PREVIEW_SCALE = 4
 
@@ -557,6 +583,7 @@ private fun <T> ChoicePage(
                         Text(choice.title, style = MaterialTheme.typography.bodyLarge)
                         Text(choice.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    choice.trailing?.invoke()
                 }
             }
         }

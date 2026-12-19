@@ -90,12 +90,15 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
         val container = binding?.displayableContainer ?: return
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         val density = resources.displayMetrics.density
-        val strip = if (portrait) (PORTRAIT_MENU_STRIP_DP * density).roundToInt() else 0
+        val strip = if (portrait) ((PORTRAIT_MENU_STRIP_DP + roomAboveGameDp) * density).roundToInt() else 0
         val below = if (portrait) (roomBelowGameDp * density).roundToInt() else 0
+        val aside = if (portrait) (roomAsideGameDp * density).roundToInt() else 0
         val params = container.layoutParams as ViewGroup.MarginLayoutParams
-        if (params.topMargin != strip || params.bottomMargin != below) {
+        if (params.topMargin != strip || params.bottomMargin != below || params.leftMargin != aside || params.rightMargin != aside) {
             params.topMargin = strip
             params.bottomMargin = below
+            params.leftMargin = aside
+            params.rightMargin = aside
             container.layoutParams = params
         }
     }
@@ -105,6 +108,22 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
      * space under the game fits in a short window; a fitted picture gets smaller to leave it.
      */
     internal var roomBelowGameDp: Float = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            applyMenuStrip()
+        }
+
+    /** Room kept free on each side of the picture in portrait (dp): a phone skin's body and frame. */
+    internal var roomAsideGameDp: Float = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            applyMenuStrip()
+        }
+
+    /** Room kept free above the picture in portrait (dp), under the menu strip: a phone skin's forehead. */
+    internal var roomAboveGameDp: Float = 0f
         set(value) {
             if (field == value) return
             field = value

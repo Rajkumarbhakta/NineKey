@@ -99,7 +99,16 @@ import com.rkexus.ninekey.bridge.game.GameSession
 import com.rkexus.ninekey.bridge.game.PORTRAIT_MENU_STRIP_DP
 import com.rkexus.ninekey.ui.components.GameArt
 import com.rkexus.ninekey.ui.gamesettings.GameSettingsSheet
+import com.rkexus.ninekey.bridge.PhoneSkin
+import com.rkexus.ninekey.bridge.SKIN_ASIDE_DP
+import com.rkexus.ninekey.bridge.SKIN_FOREHEAD_DP
+import com.rkexus.ninekey.bridge.SKIN_FRAME_PAD_DP
+import com.rkexus.ninekey.bridge.portraitPictureWidthDp
 import com.rkexus.ninekey.ui.keypad.Keypad
+import com.rkexus.ninekey.ui.keypad.LocalKeypadStyle
+import com.rkexus.ninekey.ui.skin.PhoneSkinBody
+import com.rkexus.ninekey.ui.skin.art
+import androidx.compose.runtime.CompositionLocalProvider
 import com.rkexus.ninekey.ui.keypad.KeypadEditor
 import com.rkexus.ninekey.ui.keypad.KeysShownGroup
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
@@ -108,6 +117,9 @@ import kotlinx.coroutines.launch
 
 private const val MENU_TIP_MS = 3_000L
 private const val MENU_BUTTON_HEIGHT_DP = 36
+/** Keys sit this far in from the screen's sides and bottom while a phone skin is on, so they are inside the handset. */
+private const val SKIN_KEYS_INSET_DP = 14
+private const val SKIN_KEYS_BOTTOM_DP = 14
 /** A game's sheet leaves at least this much of the screen to its picture. */
 private const val SHEET_MAX_FRACTION = 0.8f
 private const val BACKDROP_ALPHA = 0.4f
@@ -155,11 +167,25 @@ fun GameOverlay(
     val gameScreen by session.gameScreen.collectAsStateWithLifecycle()
     val density = LocalDensity.current.density
 
+    // A phone skin (portrait only; a stretched picture would hide it): a handset drawn around
+    // the picture, with the keys in its colours. Its forehead is room kept above the picture.
+    val skin = settings?.phoneSkin ?: PhoneSkin.Off
+    val skinOn = skin.isOn && !landscape && settings?.scaling != Scaling.Stretch
+    val skinArt = if (skinOn) skin.art() else null
+    val forehead = if (skinOn) SKIN_FOREHEAD_DP.toFloat() else 0f
+    val aside = if (skinOn) SKIN_ASIDE_DP.toFloat() else 0f
+    LaunchedEffect(forehead, aside) { session.keepRoomAroundGame(forehead, aside) }
+    val baseStyle = LocalKeypadStyle.current
+
+    CompositionLocalProvider(LocalKeypadStyle provides baseStyle.copy(skin = skinArt)) {
     Box(Modifier.fillMaxSize()) {
         // The keypad's area. The keyboard (only up for the game's text boxes) doesn't count, so
         // the room kept under the game doesn't change while a text box is open.
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe.exclude(WindowInsets.ime))) {
-            val strip = PORTRAIT_MENU_STRIP_DP.toFloat()
+            // Everything above the picture: the menu strip and the skin's forehead.
+            val strip = PORTRAIT_MENU_STRIP_DP.toFloat() + forehead
+            // The width the picture has: the skin's body and frame take [aside] on each side.
+            val pictureAreaW = maxWidth.value - 2 * aside
             val scaling = settings?.scaling ?: Scaling.Fit
             // Portrait with only the D-pad or only the number pad in a short window (a pop-up):
             // the game's picture gets smaller so the pad has room under it. Null until known.
@@ -170,11 +196,33 @@ fun GameOverlay(
                     val screen = gameScreen
                     if (layout == null || screen == null || settings == null) null
                     else layout.portraitRoomToKeepDp(
-                        maxWidth.value, maxHeight.value, strip, screen.width, screen.height, scaling, settings?.wholeScale ?: 0, density,
+                        pictureAreaW, maxHeight.value, strip, screen.width, screen.height, scaling, settings?.wholeScale ?: 0, density,
+                        fitToRoom = skinOn,
                     )
                 }
             }
             LaunchedEffect(room) { room?.let(session::keepRoomBelowGame) }
+            if (skinArt != null && started && keypadUsable && !editingKeypad) {
+                gameScreen?.let { screen ->
+                    val wholeScale = settings?.wholeScale ?: 0
+                    val kept = room ?: 0f
+                    val bottom = portraitPictureBottomDp(
+                        pictureAreaW, maxHeight.value, strip, screen.width, screen.height, scaling, wholeScale, density, kept, fitToRoom = true,
+                    )
+                    val width = portraitPictureWidthDp(
+                        pictureAreaW, maxHeight.value, strip, screen.width, screen.height, scaling, wholeScale, density, kept, fitToRoom = true,
+                    )
+                    val left = aside + (pictureAreaW - width) / 2
+                    PhoneSkinBody(
+                        art = skinArt,
+                        bodyTop = PORTRAIT_MENU_STRIP_DP.dp,
+                        pictureLeft = left.dp,
+                        pictureRight = (left + width).dp,
+                        pictureTop = strip.dp,
+                        pictureBottom = bottom.dp,
+                    )
+                }
+            }
             if (started && keypadUsable && !editingKeypad) {
                 keypad?.let {
                     Keypad(
@@ -184,13 +232,24 @@ fun GameOverlay(
                         // Portrait with only the D-pad or only the number pad: that pad fills the space under the game.
                         fillBelowGame = if (landscape) null else { areaW, areaH ->
                             gameScreen?.let { screen ->
-                                portraitPictureBottomDp(
-                                    areaW, areaH, strip, screen.width, screen.height,
-                                    scaling, settings?.wholeScale ?: 0, density, keptDp = room ?: 0f,
-                                )
+                                if (skinArt != null) {
+                                    // The skin's keys sit inset in the body: measure the picture on the whole area,
+                                    // and leave the frame's edge under it.
+                                    portraitPictureBottomDp(
+                                        pictureAreaW, maxHeight.value, strip, screen.width, screen.height,
+                                        scaling, settings?.wholeScale ?: 0, density, keptDp = room ?: 0f, fitToRoom = true,
+                                    ) + SKIN_FRAME_PAD_DP
+                                } else {
+                                    portraitPictureBottomDp(
+                                        areaW, areaH, strip, screen.width, screen.height,
+                                        scaling, settings?.wholeScale ?: 0, density, keptDp = room ?: 0f,
+                                    )
+                                }
                             }
                         },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (skinArt != null) Modifier.padding(start = SKIN_KEYS_INSET_DP.dp, end = SKIN_KEYS_INSET_DP.dp, bottom = SKIN_KEYS_BOTTOM_DP.dp) else Modifier),
                     )
                 }
             }
@@ -204,7 +263,7 @@ fun GameOverlay(
                 form = form,
                 backdrop = backdrop,
                 gameTitle = session.title,
-                pictureTop = if (landscape) 0.dp else PORTRAIT_MENU_STRIP_DP.dp,
+                pictureTop = if (landscape) 0.dp else (PORTRAIT_MENU_STRIP_DP + forehead).dp,
                 onAction = session::formAction,
             )
         }
@@ -314,6 +373,7 @@ fun GameOverlay(
                 .align(Alignment.TopCenter)
                 .windowInsetsPadding(safe.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         )
+    }
     }
 
     // AI HD was chosen but this phone's GPU can't run it: say so once the game shows.

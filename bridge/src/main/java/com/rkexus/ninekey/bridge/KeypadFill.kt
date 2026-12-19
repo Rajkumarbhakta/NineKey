@@ -115,6 +115,8 @@ fun KeypadLayout.filledOrNull(areaW: Float, areaH: Float, freeTop: Float): Keypa
  * game's own screen in pixels; [wholeScale] is the whole-number scale chosen for this phone.
  * [keptDp] is the room kept free at the bottom of the area (see [portraitRoomToKeepDp]): a
  * fitted picture leaves it alone, and a whole-number one drops to the biggest scale that does.
+ * [fitToRoom] makes a whole-number one drop to the biggest scale that fits even with no room
+ * kept (the core does so when a phone skin leaves room at the sides).
  */
 fun portraitPictureBottomDp(
     areaW: Float,
@@ -126,17 +128,47 @@ fun portraitPictureBottomDp(
     wholeScale: Int,
     density: Float,
     keptDp: Float = 0f,
+    fitToRoom: Boolean = keptDp > 0f,
 ): Float {
     val room = areaH - stripDp - keptDp
     val height = when {
         gameW <= 0 || gameH <= 0 -> 0f
         scaling == Scaling.WholeNumber && wholeScale > 0 ->
-            gameH * (if (keptDp > 0f) wholeScaleThatFits(wholeScale, areaW * density, room * density, gameW, gameH) else wholeScale) / density
+            gameH * (if (fitToRoom) wholeScaleThatFits(wholeScale, areaW * density, room * density, gameW, gameH) else wholeScale) / density
         scaling == Scaling.OriginalSize -> gameH / density
         // Fit, and Stretch (which covers everything, so the fitted size is the best guess).
         else -> min(areaW * gameH / gameW, room)
     }
     return stripDp + min(height, areaH - stripDp)
+}
+
+/**
+ * How wide the game's picture is in dp in portrait (it is centred), worked out like
+ * [portraitPictureBottomDp]; the whole [areaW] when it is stretched, fitted on a narrow area, or
+ * its size isn't known.
+ */
+fun portraitPictureWidthDp(
+    areaW: Float,
+    areaH: Float,
+    stripDp: Float,
+    gameW: Int,
+    gameH: Int,
+    scaling: Scaling,
+    wholeScale: Int,
+    density: Float,
+    keptDp: Float = 0f,
+    fitToRoom: Boolean = keptDp > 0f,
+): Float {
+    if (gameW <= 0 || gameH <= 0) return areaW
+    val room = areaH - stripDp - keptDp
+    val width = when {
+        scaling == Scaling.WholeNumber && wholeScale > 0 ->
+            gameW * (if (fitToRoom) wholeScaleThatFits(wholeScale, areaW * density, room * density, gameW, gameH) else wholeScale) / density
+        scaling == Scaling.OriginalSize -> gameW / density
+        scaling == Scaling.Stretch -> areaW
+        else -> min(areaW, room * gameW / gameH)
+    }
+    return min(width, areaW)
 }
 
 /**
@@ -162,6 +194,7 @@ fun KeypadLayout.portraitRoomToKeepDp(
     scaling: Scaling,
     wholeScale: Int,
     density: Float,
+    fitToRoom: Boolean = false,
 ): Float {
     val shrinks = scaling == Scaling.Fit || (scaling == Scaling.WholeNumber && wholeScale > 1)
     if (!fillsFreeArea || !shrinks || gameW <= 0 || gameH <= 0) return 0f
@@ -169,7 +202,7 @@ fun KeypadLayout.portraitRoomToKeepDp(
     val extraRow = keysInUse.filter { it.key.group == KeyGroup.Extra && !it.hidden }
         .maxOfOrNull { it.heightDp + ROW_GAP_DP } ?: 0f
     val needed = MIN_FILL_ROOM_DP + extraRow
-    val bottom = portraitPictureBottomDp(areaW, areaH, stripDp, gameW, gameH, scaling, wholeScale, density)
+    val bottom = portraitPictureBottomDp(areaW, areaH, stripDp, gameW, gameH, scaling, wholeScale, density, fitToRoom = fitToRoom)
     if (areaH - bottom >= needed) return 0f
     return needed.coerceAtMost((areaH - stripDp) / 2).coerceAtLeast(0f)
 }

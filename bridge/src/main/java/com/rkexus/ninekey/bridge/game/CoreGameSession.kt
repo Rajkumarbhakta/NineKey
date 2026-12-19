@@ -382,6 +382,23 @@ internal class CoreGameSession(
     /** Room kept free under the game in portrait (dp); see [keepRoomBelowGame]. */
     private var roomBelowGameDp = 0f
 
+    /** Room kept free above the picture in portrait (dp), under the menu strip; see [keepRoomAboveGame]. */
+    private var roomAboveGameDp = 0f
+
+    /** Room kept free on each side of the picture in portrait (dp); see [keepRoomAroundGame]. */
+    private var roomAsideGameDp = 0f
+
+    override fun keepRoomAroundGame(above: Float, aside: Float) {
+        main.post {
+            if (roomAboveGameDp == above && roomAsideGameDp == aside) return@post
+            roomAboveGameDp = above
+            roomAsideGameDp = aside
+            loadProfile()?.let(::applyScale)
+            activity.roomAboveGameDp = above
+            activity.roomAsideGameDp = aside
+        }
+    }
+
     override fun keepRoomBelowGame(dp: Float) {
         main.post {
             if (roomBelowGameDp == dp) return@post
@@ -401,11 +418,11 @@ internal class CoreGameSession(
         var ratio = profile.screenScaleRatio
         val screen = _gameScreen.value
         val frame = activity.binding?.displayableContainer?.parent as? View
-        if (profile.screenScaleType == 0 && ratio > 100 && roomBelowGameDp > 0f && screen != null && frame != null) {
+        if (profile.screenScaleType == 0 && ratio > 100 && (roomBelowGameDp > 0f || roomAboveGameDp > 0f || roomAsideGameDp > 0f) && screen != null && frame != null) {
             val density = activity.resources.displayMetrics.density
-            val roomW = (frame.width - frame.paddingLeft - frame.paddingRight).toFloat()
+            val roomW = (frame.width - frame.paddingLeft - frame.paddingRight) - 2 * roomAsideGameDp * density
             val roomH = frame.height - frame.paddingTop - frame.paddingBottom -
-                (PORTRAIT_MENU_STRIP_DP + roomBelowGameDp) * density
+                (PORTRAIT_MENU_STRIP_DP + roomAboveGameDp + roomBelowGameDp) * density
             ratio = wholeScaleThatFits(ratio / 100, roomW, roomH, screen.width, screen.height) * 100
         }
         Canvas.setScale(profile.screenGravity, profile.screenScaleType, ratio)

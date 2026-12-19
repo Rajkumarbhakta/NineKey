@@ -11,6 +11,9 @@ import com.rkexus.ninekey.bridge.KeypadKey
 import com.rkexus.ninekey.bridge.KeypadLayout
 import com.rkexus.ninekey.bridge.KeypadOrientation
 import com.rkexus.ninekey.bridge.KeysShown
+import com.rkexus.ninekey.bridge.SKIN_ASIDE_DP
+import com.rkexus.ninekey.bridge.SKIN_FOREHEAD_DP
+import com.rkexus.ninekey.bridge.Scaling
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -59,9 +62,24 @@ class KeypadEditorViewModel @AssistedInject constructor(
 
     val canUndo: Boolean get() = history.isNotEmpty()
 
+    /** Room a phone skin keeps above the picture in portrait (dp), so the preview puts the game where it really sits. */
+    var forehead by mutableStateOf(0f)
+        private set
+
+    /** Room a phone skin keeps on each side of the picture in portrait (dp). */
+    var aside by mutableStateOf(0f)
+        private set
+
     val hasChanges: Boolean get() = edits.any { (o, e) -> e != atStart[o] }
 
     init {
+        viewModelScope.launch {
+            bridge.settings(gameKey).first()?.let {
+                val skinOn = it.phoneSkin.isOn && it.scaling != Scaling.Stretch
+                forehead = if (skinOn) SKIN_FOREHEAD_DP.toFloat() else 0f
+                aside = if (skinOn) SKIN_ASIDE_DP.toFloat() else 0f
+            }
+        }
         viewModelScope.launch {
             for (o in KeypadOrientation.entries) {
                 val game = bridge.keypad(gameKey, o).first()

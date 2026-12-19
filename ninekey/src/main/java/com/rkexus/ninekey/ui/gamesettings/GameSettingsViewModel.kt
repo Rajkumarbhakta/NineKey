@@ -6,6 +6,7 @@ import com.rkexus.ninekey.bridge.AiModelItem
 import com.rkexus.ninekey.bridge.Filter
 import com.rkexus.ninekey.bridge.GameSettings
 import com.rkexus.ninekey.bridge.HdGraphics
+import com.rkexus.ninekey.bridge.PhoneSkin
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.bridge.Preset
 import com.rkexus.ninekey.bridge.Scaling
@@ -60,6 +61,10 @@ class GameSettingsViewModel @AssistedInject constructor(
 
     fun setHdGraphics(hd: HdGraphics) {
         viewModelScope.launch { bridge.changeSettings(key, hdGraphics = hd) }
+    }
+
+    fun setPhoneSkin(skin: PhoneSkin) {
+        viewModelScope.launch { bridge.changeSettings(key, phoneSkin = skin) }
     }
 
     fun setInternet(on: Boolean) {

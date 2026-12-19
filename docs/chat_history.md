@@ -1175,3 +1175,65 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 - **Not tested:** pressing Call and End in landscape in the game (the game's key text is below the visible part there; same code path), a real game that needs these keys, TalkBack.
 - **Seen:** in the editor's preview (small scale) A and B outlines overlap a little; at real size in the game they have a gap.
 - **Cleaned up:** FormTest's keypad reset to the shared layout (both orientations), high-contrast off, rotation back to automatic. Nothing committed yet.
+
+### Phone test pass (R9ZY30X6A8H)
+- **Rajkumar:** "test it" (the phone pass listed under what remains), then "test it now" once the phone was free. Installed the current debug build on the phone (database upgraded, 19 games intact, no crash). The phone was showing Clearbox; put it back there afterwards. A WhatsApp call came in while testing; I left it alone.
+- **Sonic Runners Adventure (Number pad only, saved choice):** starts, the soft key answers "Do you want sound?", 5 passes the title, the map shows; keys reach the game.
+- **Asphalt 6 with AI HD:**
+  - first start: model ready on the GPU in 1.2 s; 4+2+8 pieces joined (the 8-piece title is one 240×319 picture, 4.5 s);
+  - second start: the same joins took 0.6 s from the saved copies, and the title shows no seam lines.
+  - Put back to Off (removed its `ninekey-hd`).
+- **Internet switch on a real game (Opera Mini 4, off by default):** opening a page gives the in-game notice "This game tried to go online. Internet is off for it." and the game shows its own "Failed to connect" error. After turning the switch on in Game settings, no notice came back and the game still showed the same error. Opera Mini 4.5's old servers probably don't answer, so a successful connection wasn't seen on the phone (it was on the emulator with NetTest). The notice's Settings button timed out before I could tap it. Switch put back to off.
+- **Not tested on the phone:** the extra keys (done on the emulator), game text-box and form screens, pop-up window (checked by Rajkumar earlier), TalkBack.
+- **Seen:** Asphalt 6 shows the preset "Custom" on its details page. I didn't look at it before changing the HD setting, and the HD setting doesn't change the picture settings, so it most likely was Custom already.
+
+## 2026-12-19 — Session 6 (cont.): Phone skins
+
+**Rajkumar:** "phone skins? start it and add". Product Plan lists "Phone skins and LCD/CRT shaders (ported from JL-Mod)"; the Game settings sheet had a greyed "Phone skin" row. The core's own "phone skin" is only its old Phone keypad layout, which NineKey already replaced.
+
+**Rajkumar decided**
+- **What a skin is:** a handset drawn around the game (bezel, earpiece, body behind the keypad); the keys take the skin's colours. Per game, Off always available.
+- **Art:** original, brand-free skins drawn by me, not ported from JL-Mod.
+- **LCD/CRT shaders:** a separate step after skins.
+
+**Decided by me (tell me if you want otherwise)**
+- Four skins to start: Graphite, Silver, Ocean, Coral, all the same handset shape with different colours. More shapes (slider, flip) would need different geometry.
+- Portrait only (landscape keeps the full height for the game). Not drawn with Stretch, which fills the screen.
+- The handset is full width (no side bezel), so a game at a whole-number scale never loses a scale step; any side space shows the body colour. Above the picture it keeps a 22 dp forehead with an earpiece slit and a camera dot; the picture moves down by that much.
+- It applies at once, also while playing (no restart). Reset and presets leave it as it is.
+- High-contrast keys win over a skin's key colours.
+- Call and End use darker glyph colours on the light skins (Silver, Coral) so they stay readable.
+
+### Built
+- **Bridge:** `PhoneSkin` (Off, Graphite, Silver, Ocean, Coral) and `SKIN_FOREHEAD_DP`, stored as a `ninekey-skin` file in the game's settings folder; `GameSettings.phoneSkin`; `changeSettings(phoneSkin = …)`; `GameSession.keepRoomAboveGame` (extra top margin on the game's frame, and the whole-number scale accounts for it); `portraitPictureWidthDp`.
+- **App:** `ui/skin/PhoneSkins.kt` (colours per skin, `PhoneSkinBody` drawing the handset with a window for the picture, a small swatch); the game overlay draws it behind the keypad and gives the keys the skin's colours (`KeypadStyle.skin`); Game settings > Phone skin is now a choice page with swatches; the keypad editor preview puts the game below the forehead too.
+
+### Checked (emulator NineKey_Test_API36; FormTest and Sonic)
+- Picking each skin in Game settings (in the Paused menu) and resuming: Graphite, Silver, Coral and Ocean all draw the handset with the picture exactly in its window, the earpiece slit, and keys in the skin's colours.
+- Number pad only with Coral: the pad fills the space under the game inside the handset.
+- Sonic at a whole-number scale with Ocean: the picture is slightly narrower than the screen and still sits in its window; pressing a key still reaches the game.
+- Switching to Off while playing: handset gone, picture back up, the file removed.
+- Keypad editor with a skin: keys in the skin's colours, preview game placed below the forehead.
+- No crashes in logcat. The emulator's games were put back to Off; FormTest and Sonic keep their own keypad layout (Both).
+
+**Not checked:** on the phone; landscape with a skin set (code path says none is drawn); the game's text-box and list sheets over a skin; TalkBack; high-contrast together with a skin.
+
+**Plan updated:** phone skins row, LCD/CRT row, and a note on how skins work.
+
+### Phone skins redrawn (same day)
+**Rajkumar** sent a screenshot of a feature-phone page (a grey rounded handset, dark rounded screen, soft keys as short pills, round D-pad with a green OK, letters beside the numbers) and asked for the skin to look like that.
+
+**Rajkumar decided:** replace all four skins with this shape (not add a fifth); copy the handset and the keys (not only the body). I left out the site's brand name; the art is NineKey's own drawing.
+
+**Done**
+- New shape: body inset 10 dp from the sides with big rounded corners, earpiece grille (nine small bars), dark rounded frame round the picture, rounded body bottom.
+- The picture now has side room (32 dp each side) as well as a 40 dp forehead, so the bridge gives the core's game frame left/right margins as well as the top one: `GameSession.keepRoomAroundGame(above, aside)` replaced `keepRoomAboveGame`; a whole-number scale drops to the biggest that fits (`fitToRoom` in `KeypadFill.kt`).
+- Keys on a skin: raised look (darker copy 2.5 dp below), soft keys short pills with a dash, "2 ABC" letters beside the number, D-pad ring with bare arrows and a 58 dp OK, keys kept 14 dp in from the screen sides and bottom.
+- Colours: Silver (light grey, green OK; matches the screenshot, now first in the list), Graphite, Ocean, Coral.
+- Keypad editor preview leaves the same side room.
+
+**Checked (emulator):** Silver, Graphite, Coral in FormTest; Number pad only with Coral; Sonic at a whole-number scale (the frame hugs the picture); the editor preview; Off removes the handset. No crashes.
+
+**Phone (R9ZY30X6A8H):** Silver on Sonic (Number pad only): handset, frame hugging the 2× picture, pill soft keys and inline letters; a soft key and 5 reached the game; no crash. Skin removed afterwards.
+
+**Not checked:** landscape, text-box sheets over a skin, TalkBack, high contrast with a skin; Ocean in this new shape was not looked at.

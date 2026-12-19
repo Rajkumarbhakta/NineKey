@@ -178,12 +178,12 @@ fun KeypadEditor(
             // Portrait with only the D-pad or only the number pad: the pad fills the space under the game.
             // In a short window the game's picture gets smaller to leave the pad room, as in the game.
             val kept = if (viewModel.orientation == KeypadOrientation.Portrait) {
-                portraitPreviewRoom(viewModel.layout, screen.first, screen.second, preview)
+                portraitPreviewRoom(viewModel.layout, screen.first, screen.second, preview, viewModel.forehead, viewModel.aside)
             } else {
                 0f
             }
             val filled = if (viewModel.orientation == KeypadOrientation.Portrait) {
-                viewModel.layout.filledOrNull(screen.first, screen.second, portraitPreviewBottom(screen.first, screen.second, preview, kept))
+                viewModel.layout.filledOrNull(screen.first, screen.second, portraitPreviewBottom(screen.first, screen.second, preview, kept, viewModel.forehead, viewModel.aside))
             } else {
                 null
             }
@@ -201,6 +201,8 @@ fun KeypadEditor(
                         screenW = screen.first,
                         screenH = screen.second,
                         keptBelowGame = kept,
+                        forehead = viewModel.forehead,
+                        aside = viewModel.aside,
                         preview = preview,
                         iconPath = iconPath,
                         selected = (viewModel.selection as? KeypadSelection.Key)?.key,
@@ -464,6 +466,8 @@ private fun EditorScreen(
     screenH: Float,
     /** Room kept free under the game (portrait, short windows); the picture leaves it. */
     keptBelowGame: Float,
+    forehead: Float,
+    aside: Float,
     preview: ImageBitmap?,
     iconPath: String?,
     selected: KeypadKey?,
@@ -479,7 +483,7 @@ private fun EditorScreen(
     ) {
         // dp on this picture per dp on the real screen
         val k = maxWidth.value / screenW
-        GamePreview(orientation, screenW, screenH, keptBelowGame, k, preview, iconPath)
+        GamePreview(orientation, screenW, screenH, keptBelowGame, forehead, aside, k, preview, iconPath)
         val density = LocalDensity.current
         layout.keysInUse.forEach { placement -> key(placement.key) {
             val (left, top) = placement.topLeftIn(screenW, screenH)
@@ -567,15 +571,16 @@ private fun SelectionMarks(width: Float, height: Float, color: androidx.compose.
  * like the design: its current screen in game, else its icon on a tile.
  */
 @Composable
-private fun GamePreview(orientation: KeypadOrientation, screenW: Float, screenH: Float, kept: Float, k: Float, preview: ImageBitmap?, iconPath: String?) {
+private fun GamePreview(orientation: KeypadOrientation, screenW: Float, screenH: Float, kept: Float, forehead: Float, aside: Float, k: Float, preview: ImageBitmap?, iconPath: String?) {
     val ratio = preview?.let { it.width.toFloat() / it.height } ?: if (orientation == KeypadOrientation.Portrait) 3f / 4f else 4f / 3f
     val w: Float
     val h: Float
-    val strip = if (orientation == KeypadOrientation.Portrait) PORTRAIT_MENU_STRIP_DP.toFloat() else 0f
+    val strip = if (orientation == KeypadOrientation.Portrait) PORTRAIT_MENU_STRIP_DP + forehead else 0f
     val gameH = screenH - strip - kept
-    if (screenW / gameH < ratio) {
-        w = screenW
-        h = screenW / ratio
+    val roomW = screenW - 2 * aside
+    if (roomW / gameH < ratio) {
+        w = roomW
+        h = roomW / ratio
     } else {
         h = gameH
         w = gameH * ratio
@@ -678,18 +683,18 @@ private const val NUDGE_DP = 8f
  * Where the game's picture ends in the portrait editor (dp from the top of the area): the same
  * place [GamePreview] draws it, fitted under the menu strip.
  */
-private fun portraitPreviewBottom(screenW: Float, screenH: Float, preview: ImageBitmap?, kept: Float): Float {
+private fun portraitPreviewBottom(screenW: Float, screenH: Float, preview: ImageBitmap?, kept: Float, forehead: Float, aside: Float): Float {
     val ratio = preview?.let { it.width.toFloat() / it.height } ?: (3f / 4f)
     // The picture's shape only matters here, so a 1000-pixel-wide screen of that shape stands in.
     return portraitPictureBottomDp(
-        screenW, screenH, PORTRAIT_MENU_STRIP_DP.toFloat(), 1000, (1000 / ratio).roundToInt(), Scaling.Fit, 0, 1f, kept,
+        screenW - 2 * aside, screenH, PORTRAIT_MENU_STRIP_DP + forehead, 1000, (1000 / ratio).roundToInt(), Scaling.Fit, 0, 1f, kept,
     )
 }
 
 /** The room the portrait editor keeps under the game, worked out like the game does ([portraitRoomToKeepDp]). */
-private fun portraitPreviewRoom(layout: KeypadLayout, screenW: Float, screenH: Float, preview: ImageBitmap?): Float {
+private fun portraitPreviewRoom(layout: KeypadLayout, screenW: Float, screenH: Float, preview: ImageBitmap?, forehead: Float, aside: Float): Float {
     val ratio = preview?.let { it.width.toFloat() / it.height } ?: (3f / 4f)
     return layout.portraitRoomToKeepDp(
-        screenW, screenH, PORTRAIT_MENU_STRIP_DP.toFloat(), 1000, (1000 / ratio).roundToInt(), Scaling.Fit, 0, 1f,
+        screenW - 2 * aside, screenH, PORTRAIT_MENU_STRIP_DP + forehead, 1000, (1000 / ratio).roundToInt(), Scaling.Fit, 0, 1f,
     )
 }
