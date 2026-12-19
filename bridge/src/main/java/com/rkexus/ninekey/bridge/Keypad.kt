@@ -9,10 +9,19 @@ enum class GameKey {
 
     /** The D-pad's middle (OK / fire). */
     Fire,
+
+    /** Sony Ericsson's gaming keys A and B. */
+    GameA, GameB,
+
+    /** The green Call key and the red End key. */
+    Call, End,
 }
 
-/** Which part of the keypad a piece belongs to; the player can show the D-pad, the number pad or both. */
-enum class KeyGroup { DPad, NumberPad, SoftKeys }
+/**
+ * Which part of the keypad a piece belongs to; the player can show the D-pad, the number pad
+ * or both. Soft keys and extra keys (A, B, Call, End) show with every choice.
+ */
+enum class KeyGroup { DPad, NumberPad, SoftKeys, Extra }
 
 /** The pieces of NineKey's on-screen keypad; each can be moved, sized, faded and hidden on its own. */
 enum class KeypadKey(
@@ -36,20 +45,28 @@ enum class KeypadKey(
     Pound(GameKey.Pound, "#"),
     SoftLeft(GameKey.SoftLeft, "Left soft"),
     SoftRight(GameKey.SoftRight, "Right soft"),
-    DPad(null, "D-pad");
+    DPad(null, "D-pad"),
+
+    // Extra keys: hidden in the built-in layouts, shown by the player for games that need them.
+    KeyA(GameKey.GameA, "A"),
+    KeyB(GameKey.GameB, "B"),
+    Call(GameKey.Call, "Call"),
+    End(GameKey.End, "End");
 
     val group: KeyGroup
         get() = when (this) {
             DPad -> KeyGroup.DPad
             SoftLeft, SoftRight -> KeyGroup.SoftKeys
+            KeyA, KeyB, Call, End -> KeyGroup.Extra
             else -> KeyGroup.NumberPad
         }
 
-    /** Size at 100 %, in dp (design 10). */
+    /** Size at 100 %, in dp (design 10; the extra keys are small round keys). */
     val baseWidthDp: Float
         get() = when (this) {
             DPad -> 156f
             SoftLeft, SoftRight -> 104f
+            KeyA, KeyB, Call, End -> 40f
             else -> 52f
         }
 
@@ -69,7 +86,7 @@ enum class KeysShown(val label: String) {
     NumberPadOnly("Number pad");
 
     fun includes(group: KeyGroup): Boolean = when (group) {
-        KeyGroup.SoftKeys -> true
+        KeyGroup.SoftKeys, KeyGroup.Extra -> true
         KeyGroup.DPad -> this != NumberPadOnly
         KeyGroup.NumberPad -> this != DPadOnly
     }
@@ -145,6 +162,11 @@ data class KeypadLayout(
                         KeyPlacement(KeypadKey.SoftLeft, 68f, false, 234f, true),
                         KeyPlacement(KeypadKey.SoftRight, 68f, true, 234f, true),
                         KeyPlacement(KeypadKey.DPad, 90f, false, 120f, true),
+                        // Call and End beside the soft keys, as on a phone; A and B above the left side.
+                        KeyPlacement(KeypadKey.Call, 148f, false, 234f, true, hidden = true),
+                        KeyPlacement(KeypadKey.End, 148f, true, 234f, true, hidden = true),
+                        KeyPlacement(KeypadKey.KeyA, 40f, false, 282f, true, hidden = true),
+                        KeyPlacement(KeypadKey.KeyB, 92f, false, 282f, true, hidden = true),
                     ),
             )
             KeypadOrientation.Landscape -> KeypadLayout(
@@ -154,6 +176,11 @@ data class KeypadLayout(
                         // Leaves room for the round pause button in the top right corner.
                         KeyPlacement(KeypadKey.SoftRight, 116f, true, 32f, false),
                         KeyPlacement(KeypadKey.DPad, 86f, false, 110f, true),
+                        // Call and End beside the soft keys; A and B above the D-pad.
+                        KeyPlacement(KeypadKey.Call, 144f, false, 32f, false, hidden = true),
+                        KeyPlacement(KeypadKey.End, 196f, true, 32f, false, hidden = true),
+                        KeyPlacement(KeypadKey.KeyA, 60f, false, 216f, true, hidden = true),
+                        KeyPlacement(KeypadKey.KeyB, 112f, false, 216f, true, hidden = true),
                     ),
             )
         }

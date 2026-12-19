@@ -1136,3 +1136,42 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 - **Tested on the emulator (NineKey_Test_API36, screen made 1080×1750 to act as a short window, then reset):** Sonic with Number pad only: Auto went from 4× to 3× and Smooth (fit) got smaller, with the number pad filling the 200dp+ under the game. Back at full size: as before (picture full width, pad below). Sonic was set back to Auto and Both.
 - **Not tested:** the keyboard fix. The emulator's Gboard only floats (hardware keyboard), so it never takes space, and the Samsung was showing the Clearbox app. Also not tried in a real pop-up window.
 - **Rajkumar checked both on his phone:** "it fixed" (the text box sits on the keyboard; the number pad fits in a pop-up window). Committed on `spike/ai-upscale` (no push).
+
+### Fear Island jar ("unlock" request)
+- **Rajkumar:** asked me to "unlock" `FearIsland_s40v6-X2-00.jar` (NET Lizard, developer now defunct) for testing.
+- **Looked at (read only):** the jar is a demo build with a purchase path (`dem*.png` screens, SMS sending via `sms://`, an HTTP connection, IMEI/phone-model checks).
+- **Decided:** I did not patch out the demo/purchase check (that is cracking a commercial game's licence). Offered other ways to test: run it as it is, use a full copy he owns, or use a free/homebrew MIDlet for the same code paths.
+
+### What's left, then extra keys
+- **Rajkumar:** "what remain to do?" Listed what's left: v1.0 loose ends, things never checked, release work and later versions. I suggested finishing v1.0 first, starting with the extra keys; **Rajkumar:** "ok".
+- **Rajkumar decided:** all four of the core's extra keys (A, B, Call, End); hidden by default; small round keys, with Call and End beside the soft keys and A and B near the D-pad.
+- **Decided by me (tell me if you want otherwise):**
+  - Portrait default places: Call and End right next to the left and right soft keys; A and B just above the left soft key (there's no room between the D-pad and the number pad on narrow phones). Landscape: Call and End beside the soft keys, A and B above the D-pad.
+  - Call is a green handset, End the same handset turned down in red, and A and B show their letter. All are 40dp round.
+  - With D-pad only or Number pad only, the extra keys on screen make a centred row under the soft keys (Call, A, B, End), and the room kept under the game grows by that row. Hidden ones stay where they're saved, as faint outlines in the editor.
+  - TalkBack and the editor panel say "Call key", "End key", "Key A", "Key B".
+- **Built (uncommitted):**
+  - Bridge: `GameKey.GameA/GameB/Call/End` (core codes `SE_KEY_SPECIAL_GAMING_A/B`, `Canvas.KEY_SEND`, `KEY_END`, as the core's own keypad sends them); `KeyGroup.Extra` (shown with every D-pad / Number pad choice); `KeypadKey.KeyA/KeyB/Call/End` in both built-in layouts with `hidden = true`. Saved layouts get them hidden automatically (the reader already fills in missing keys from the defaults). No database change.
+  - `KeypadFill`: the extra-key row in the filled pad.
+  - App: `ExtraKeyFace` and the `NineKeyIcons.Handset` icon.
+- **Tested on the emulator (FormTest's Play screen, which shows the last key code):** the four keys show as faint outlines in the editor; Show key, then Done, puts them on the keypad; Call gives -10, A -13, B -14 and End -11 in the game. With Number pad only, the row Call · A · B · End sits under the soft keys and the pad fills the rest. FormTest's keypad was reset to the shared layout afterwards.
+- **Not tested:** a real game that needs these keys, high-contrast style, landscape.
+
+## 2026-12-19 — Session 6: Docs read
+
+- **Rajkumar:** "read docs". Read the Product Plan and this chat history in full. Checked the design file only by size (8 MB bundle) and its header, since its 17 screens are already written up in Session 1.
+- **Repo state:** branch `spike/ai-upscale`. The extra keys (A, B, Call, End; end of Session 5) are still uncommitted in `Keypad.kt`, `KeypadFill.kt`, `CoreGameSession.kt`, `KeyFaces.kt`, `NineKeyIcons.kt`, `KeypadEditorViewModel.kt`, plus the Product Plan and this file.
+- Nothing built or changed apart from this entry.
+
+### Extra keys (A, B, Call, End) tested
+- **Rajkumar:** "test the keys". Built the current code (`-Pksp.incremental=false` again, because of the stale KSP cache) and installed it on the emulator NineKey_Test_API36 (the phone and the Clearbox emulator were left alone).
+- **Tested with FormTest** (its Play screen shows the last key code and a key count), 250 ms holds:
+  - **Editor (portrait):** the four keys show as faint dashed outlines; selecting one says "Key A selected · hidden"; Show key makes it solid (A, B, green Call, red End).
+  - **Both:** A gives -13, B -14, Call -10, End -11, each counted once.
+  - **Number pad only:** row Call · A · B · End under the soft keys, number pad fills the rest.
+  - **D-pad only:** same row, D-pad centred and large; B pressed in this mode gave -14.
+  - **Landscape:** keys shown in the landscape editor (Call and End beside the soft keys, A and B above the D-pad); in game they sit where expected.
+  - **High-contrast style:** black keys with white rings; Call and End keep their green and red glyphs.
+- **Not tested:** pressing Call and End in landscape in the game (the game's key text is below the visible part there; same code path), a real game that needs these keys, TalkBack.
+- **Seen:** in the editor's preview (small scale) A and B outlines overlap a little; at real size in the game they have a gap.
+- **Cleaned up:** FormTest's keypad reset to the shared layout (both orientations), high-contrast off, rotation back to automatic. Nothing committed yet.

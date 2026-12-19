@@ -29,6 +29,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.border
 import com.rkexus.ninekey.bridge.GameKey
 import com.rkexus.ninekey.bridge.KeypadKey
+import com.rkexus.ninekey.ui.icons.NineKeyIcons
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.rotate
 
 /**
  * One keypad piece drawn at its 100 % size and scaled by [scale] (text included), inside a box
@@ -51,6 +54,7 @@ fun KeyFace(key: KeypadKey, scale: Float, pressed: Set<GameKey>, modifier: Modif
             when (key) {
                 KeypadKey.DPad -> DPadFace(pressed)
                 KeypadKey.SoftLeft, KeypadKey.SoftRight -> SoftKeyFace(key.label, key.gameKey in pressed)
+                KeypadKey.KeyA, KeypadKey.KeyB, KeypadKey.Call, KeypadKey.End -> ExtraKeyFace(key, key.gameKey in pressed)
                 else -> NumberKeyFace(key.label, key.letters, key.gameKey in pressed, widthStretch)
             }
         }
@@ -153,6 +157,49 @@ private fun SoftKeyFace(label: String, pressed: Boolean) {
             maxLines = 1,
             autoSize = TextAutoSize.StepBased(minFontSize = (10f / LocalDensity.current.fontScale).sp, maxFontSize = target),
         )
+    }
+}
+
+/**
+ * The extra keys: 40 round. A and B show their letter; Call is a green handset and End a red
+ * one turned down, as on the phones.
+ */
+@Composable
+private fun ExtraKeyFace(key: KeypadKey, pressed: Boolean) {
+    val colors = keyColors(pressed)
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .requiredSize(40.dp)
+            .keyBackground(colors, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (key) {
+            KeypadKey.Call, KeypadKey.End -> {
+                val end = key == KeypadKey.End
+                // Pressed high-contrast keys are white, so the handset turns black there.
+                val tint = when {
+                    LocalKeypadStyle.current.highContrast && pressed -> Color.Black
+                    end -> scheme.error
+                    else -> scheme.primary
+                }
+                Icon(
+                    NineKeyIcons.Handset,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(20.dp).rotate(if (end) 135f else 0f),
+                )
+            }
+            else -> Text(
+                key.label,
+                color = colors.content,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = keySp(16f),
+                    lineHeight = keySp(18f),
+                    fontWeight = FontWeight.Bold,
+                ),
+            )
+        }
     }
 }
 

@@ -5,7 +5,8 @@ import kotlin.math.min
 /**
  * "Fill the screen" for a keypad that shows only the D-pad or only the number pad (portrait):
  * the pad is centred in the free area under the game's picture and made as big as it fits,
- * and the soft keys sit in that area's top corners. The player's own placements are not
+ * the soft keys sit in that area's top corners, and the extra keys the player shows (A, B,
+ * Call, End) make a centred row under them. The player's own placements are not
  * changed; this only gives the layout to draw while the choice is D-pad or Number pad, so
  * choosing Both brings their own positions back.
  */
@@ -16,6 +17,11 @@ private const val MIN_PAD_HEIGHT_DP = 96f
 
 private const val EDGE_MARGIN_DP = 12f
 private const val ROW_GAP_DP = 8f
+
+private val EXTRA_ROW_ORDER = listOf(KeypadKey.Call, KeypadKey.KeyA, KeypadKey.KeyB, KeypadKey.End)
+
+/** Space between the extra keys in their row. */
+private const val EXTRA_GAP_DP = 16f
 
 /** Where the soft keys sit from the side edges (as in the built-in layouts). */
 private const val SOFT_KEY_X_DP = 68f
@@ -35,7 +41,13 @@ fun KeypadLayout.filledOrNull(areaW: Float, areaH: Float, freeTop: Float): Keypa
     val softKeys = keysInUse.filter { it.key.group == KeyGroup.SoftKeys }
     val softRowHeight = softKeys.maxOfOrNull { it.heightDp } ?: 0f
     val softTop = freeTop + ROW_GAP_DP
-    val padTop = if (softKeys.isEmpty()) freeTop + ROW_GAP_DP else softTop + softRowHeight + ROW_GAP_DP
+    val extrasTop = if (softKeys.isEmpty()) softTop else softTop + softRowHeight + ROW_GAP_DP
+    // Only the extra keys on screen get a row; hidden ones stay out of the way (still selectable in the editor).
+    // Call on the left and End on the right, as on a phone; A and B between them.
+    val extras = keysInUse.filter { it.key.group == KeyGroup.Extra && !it.hidden }
+        .sortedBy { EXTRA_ROW_ORDER.indexOf(it.key) }
+    val extrasHeight = extras.maxOfOrNull { it.heightDp } ?: 0f
+    val padTop = if (extras.isEmpty()) extrasTop else extrasTop + extrasHeight + ROW_GAP_DP
     val padLeft = EDGE_MARGIN_DP
     val padW = areaW - 2 * EDGE_MARGIN_DP
     val padH = areaH - EDGE_MARGIN_DP - padTop
@@ -50,6 +62,17 @@ fun KeypadLayout.filledOrNull(areaW: Float, areaH: Float, freeTop: Float): Keypa
             y = softTop + softRowHeight / 2,
             fromBottom = false,
         )
+    }
+    val extrasWidth = extras.sumOf { it.widthDp.toDouble() }.toFloat() + EXTRA_GAP_DP * (extras.size - 1).coerceAtLeast(0)
+    var extraLeft = (areaW - extrasWidth) / 2
+    extras.forEach { extra ->
+        placed[extra.key] = extra.copy(
+            x = extraLeft + extra.widthDp / 2,
+            fromRight = false,
+            y = extrasTop + extrasHeight / 2,
+            fromBottom = false,
+        )
+        extraLeft += extra.widthDp + EXTRA_GAP_DP
     }
     when (shown) {
         KeysShown.DPadOnly -> keysInUse.firstOrNull { it.key == KeypadKey.DPad }?.let { pad ->
@@ -117,8 +140,9 @@ fun portraitPictureBottomDp(
 }
 
 /**
- * The least room a pad that fills the space under the game gets in portrait. When the game's
- * picture would leave less (a pop-up window, a short screen), the picture is made smaller.
+ * The least room a pad that fills the space under the game gets in portrait (plus a row when
+ * extra keys are shown). When the game's picture would leave less (a pop-up window, a short
+ * screen), the picture is made smaller.
  */
 const val MIN_FILL_ROOM_DP = 200f
 
@@ -141,9 +165,13 @@ fun KeypadLayout.portraitRoomToKeepDp(
 ): Float {
     val shrinks = scaling == Scaling.Fit || (scaling == Scaling.WholeNumber && wholeScale > 1)
     if (!fillsFreeArea || !shrinks || gameW <= 0 || gameH <= 0) return 0f
+    // The extra keys on screen take a row of their own above the pad.
+    val extraRow = keysInUse.filter { it.key.group == KeyGroup.Extra && !it.hidden }
+        .maxOfOrNull { it.heightDp + ROW_GAP_DP } ?: 0f
+    val needed = MIN_FILL_ROOM_DP + extraRow
     val bottom = portraitPictureBottomDp(areaW, areaH, stripDp, gameW, gameH, scaling, wholeScale, density)
-    if (areaH - bottom >= MIN_FILL_ROOM_DP) return 0f
-    return MIN_FILL_ROOM_DP.coerceAtMost((areaH - stripDp) / 2).coerceAtLeast(0f)
+    if (areaH - bottom >= needed) return 0f
+    return needed.coerceAtMost((areaH - stripDp) / 2).coerceAtLeast(0f)
 }
 
 /**

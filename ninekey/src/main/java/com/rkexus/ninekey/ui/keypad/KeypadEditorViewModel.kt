@@ -163,5 +163,6 @@ class KeypadEditorViewModel @AssistedInject constructor(
 val KeypadKey.displayName: String
     get() = when (this) {
         KeypadKey.SoftLeft, KeypadKey.SoftRight, KeypadKey.DPad -> label
+        KeypadKey.Call, KeypadKey.End -> "$label key"
         else -> "Key $label"
     }

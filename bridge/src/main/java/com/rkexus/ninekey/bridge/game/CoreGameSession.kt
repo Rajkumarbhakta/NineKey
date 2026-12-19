@@ -33,6 +33,7 @@ import javax.microedition.lcdui.Canvas
 import javax.microedition.lcdui.NineKeyScreens
 import javax.microedition.lcdui.Display
 import javax.microedition.lcdui.event.CanvasEvent
+import javax.microedition.lcdui.keyboard.KeyMapper
 import javax.microedition.lcdui.Displayable
 import javax.microedition.util.ContextHolder
 import kotlinx.coroutines.CompletableDeferred
@@ -636,6 +637,10 @@ private val GameKey.code: Int
         GameKey.Left -> Canvas.KEY_LEFT
         GameKey.Right -> Canvas.KEY_RIGHT
         GameKey.Fire -> Canvas.KEY_FIRE
+        GameKey.GameA -> KeyMapper.SE_KEY_SPECIAL_GAMING_A
+        GameKey.GameB -> KeyMapper.SE_KEY_SPECIAL_GAMING_B
+        GameKey.Call -> Canvas.KEY_SEND
+        GameKey.End -> Canvas.KEY_END
     }
 
 private fun View.findSurface(): SurfaceView? = when (this) {

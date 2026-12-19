@@ -98,6 +98,11 @@ object NineKeyIcons {
     val Upload = icon("Upload", "M12 15V4M7.5 8.5L12 4l4.5 4.5", "M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3")
     /** Import backup: an arrow down into a tray. */
     val Download = icon("Download", "M12 4v11M7.5 10.5L12 15l4.5-4.5", "M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3")
+    /** The keypad's Call key: a phone handset (End draws it turned down). */
+    val Handset = icon(
+        "Handset",
+        "M6.5 3.5h3l1.5 4.5-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2 4.5 1.5v3a2 2 0 0 1-2 2A16 16 0 0 1 4.5 5.5a2 2 0 0 1 2-2z",
+    )
     val AlertCircle = icon("AlertCircle", circle(12f, 12f, 9f), "M12 7v6M12 16.5v.5")
 }
 
