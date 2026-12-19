@@ -137,6 +137,9 @@ data class KeyPlacement(
     }
 }
 
+/** The two number keys that stay with the D-pad when only the D-pad is shown: games use * and # for shortcuts. */
+val DPAD_ONLY_NUMBER_KEYS = setOf(KeypadKey.Star, KeypadKey.Pound)
+
 /** NineKey's keypad for one orientation. */
 data class KeypadLayout(
     val keys: List<KeyPlacement>,
@@ -145,7 +148,9 @@ data class KeypadLayout(
     fun placement(key: KeypadKey): KeyPlacement? = keys.firstOrNull { it.key == key }
 
     /** Keys whose part of the keypad is shown (hidden single keys included). */
-    val keysInUse: List<KeyPlacement> get() = keys.filter { shown.includes(it.key.group) }
+    val keysInUse: List<KeyPlacement> get() = keys.filter {
+        shown.includes(it.key.group) || (shown == KeysShown.DPadOnly && it.key in DPAD_ONLY_NUMBER_KEYS)
+    }
 
     /** The keys on screen while playing. */
     val visibleKeys: List<KeyPlacement> get() = keysInUse.filterNot { it.hidden }

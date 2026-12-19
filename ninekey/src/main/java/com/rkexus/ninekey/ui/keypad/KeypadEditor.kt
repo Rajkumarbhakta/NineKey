@@ -595,7 +595,7 @@ private fun EditorScreen(
                     },
             ) {
                 // A hidden key stays here, faint, so it can be selected and shown again.
-                KeyFace(placement.key, placement.scale * k, emptySet(), Modifier.alpha(if (placement.hidden) 0.2f else LocalKeypadStyle.current.opacity(placement.opacity)), placement.widthStretch)
+                KeyFace(placement.key, placement.scale * k, emptySet(), Modifier.alpha(if (placement.hidden) 0.2f else LocalKeypadStyle.current.opacity(placement.opacity)), placement.widthStretch, diagonals = layout.shown == KeysShown.DPadOnly)
                 if (isSelected) {
                     SelectionMarks(placement.widthDp * k, placement.heightDp * k)
                 } else if (placement.hidden) {

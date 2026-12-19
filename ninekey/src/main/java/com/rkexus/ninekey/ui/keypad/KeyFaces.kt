@@ -5,6 +5,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -55,7 +60,7 @@ private const val PRESS_SINK_DP = 2f
  * of the scaled size. [pressed] holds the game keys pressed on it right now.
  */
 @Composable
-fun KeyFace(key: KeypadKey, scale: Float, pressed: Set<GameKey>, modifier: Modifier = Modifier, widthStretch: Float = 1f) {
+fun KeyFace(key: KeypadKey, scale: Float, pressed: Set<GameKey>, modifier: Modifier = Modifier, widthStretch: Float = 1f, diagonals: Boolean = false) {
     // The D-pad shows presses on its own arrows and OK key; every other key sinks as a whole.
     val down = key != KeypadKey.DPad && key.gameKey in pressed
     val press = animateFloatAsState(if (down) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "press")
@@ -75,7 +80,7 @@ fun KeyFace(key: KeypadKey, scale: Float, pressed: Set<GameKey>, modifier: Modif
                     },
             ) {
                 when (key) {
-                    KeypadKey.DPad -> DPadFace(pressed)
+                    KeypadKey.DPad -> DPadFace(pressed, diagonals)
                     KeypadKey.SoftLeft, KeypadKey.SoftRight -> SoftKeyFace(key.label, key.gameKey in pressed)
                     KeypadKey.KeyA, KeypadKey.KeyB, KeypadKey.Call, KeypadKey.End -> ExtraKeyFace(key, key.gameKey in pressed)
                     else -> NumberKeyFace(key.label, key.letters, key.gameKey in pressed, widthStretch)
@@ -289,7 +294,7 @@ private fun ExtraKeyFace(key: KeypadKey, pressed: Boolean) {
  * edge, each of which sinks when pressed. High contrast: four 52 arrow keys and a 48 OK.
  */
 @Composable
-private fun DPadFace(pressed: Set<GameKey>) {
+private fun DPadFace(pressed: Set<GameKey>, diagonals: Boolean) {
     val highContrast = LocalKeypadStyle.current.highContrast
     val skin = LocalKeypadStyle.current.activeSkin
     val scheme = MaterialTheme.colorScheme
@@ -308,6 +313,7 @@ private fun DPadFace(pressed: Set<GameKey>) {
                 if (highContrast) Modifier else Modifier.border(2.dp, skin?.padRing ?: scheme.surfaceContainerHighest, CircleShape),
             ),
     ) {
+        if (diagonals && !highContrast) DiagonalMarks(pressed)
         Arrow(GameKey.Up in pressed, 0f, Modifier.align(Alignment.TopCenter))
         Arrow(GameKey.Down in pressed, 180f, Modifier.align(Alignment.BottomCenter))
         Arrow(GameKey.Left in pressed, 270f, Modifier.align(Alignment.CenterStart))
@@ -348,6 +354,42 @@ private fun DPadFace(pressed: Set<GameKey>) {
                 style = MaterialTheme.typography.labelLarge.copy(fontSize = keySp(13f), fontWeight = FontWeight.Bold),
                 maxLines = 1,
             )
+        }
+    }
+}
+
+/**
+ * Corner brackets in the disc's four diagonals, shown when the D-pad is the only pad: they show where to
+ * press to go up-left, up-right, down-left and down-right, and light up when pressed.
+ */
+@Composable
+private fun DiagonalMarks(pressed: Set<GameKey>) {
+    val skin = LocalKeypadStyle.current.activeSkin
+    val idle = skin?.keyContent ?: MaterialTheme.colorScheme.onSurface
+    val lit = skin?.accent ?: MaterialTheme.colorScheme.primary
+    val corners = listOf(
+        Triple(-1f, -1f, GameKey.Up to GameKey.Left),
+        Triple(1f, -1f, GameKey.Up to GameKey.Right),
+        Triple(-1f, 1f, GameKey.Down to GameKey.Left),
+        Triple(1f, 1f, GameKey.Down to GameKey.Right),
+    )
+    val press = corners.map { (_, _, keys) ->
+        animateFloatAsState(if (keys.first in pressed && keys.second in pressed) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "diag")
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val mid = center
+        corners.forEachIndexed { i, (sx, sy, _) ->
+            val p = press[i].value
+            val colour = lerp(idle.copy(alpha = 0.75f), lit, p)
+            // The corner sits at 52 dp along the diagonal; its two arms point back towards the middle.
+            val corner = Offset(mid.x + sx * 46.dp.toPx(), mid.y + sy * 46.dp.toPx())
+            val arm = (11 - 2 * p).dp.toPx()
+            val path = Path().apply {
+                moveTo(corner.x - sx * arm, corner.y)
+                lineTo(corner.x, corner.y)
+                lineTo(corner.x, corner.y - sy * arm)
+            }
+            drawPath(path, colour, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 }

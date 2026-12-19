@@ -1261,3 +1261,10 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 - Editor: select a number key, tap **Whole pad**, then drag any number key to move all twelve, and use the Size slider to size them together (around their centre, kept on screen) and Opacity; **Single keys** goes back. Undo works for both. Hidden when a pad fills the screen (locked).
 
 **Checked (emulator, Sonic):** Both without a skin side by side with the new keys; whole-pad move, size 65 % and 160 %, saved and applied in the game; Reset restored it; Silver skin stacked the pads. No crashes. **Phone (R9ZY30X6A8H):** Both in the editor, Whole pad, drag moved the pad; closed without saving so Sonic's layout is unchanged; no crash. **Not checked:** whole-pad in landscape; TalkBack for the group.
+
+### D-pad only: diagonals, * and # (same day)
+**Rajkumar asked** (sketch on a screenshot): with only the D-pad shown, add buttons to move diagonally, and * and # keys.
+
+**Done:** four corner brackets in the disc mark the diagonals and light up with the two arrows when pressed; the eight directions share the circle (45° each) in this mode (the usual wedges stay when both pads show); * and # appear in the bottom corners beside the disc (`DPAD_ONLY_NUMBER_KEYS`), 115 % size, hideable in the editor; the editor preview shows them.
+
+**Checked (emulator, Sonic):** layout matches the sketch; holding the up-left zone lit the bracket plus Up and Left; editor preview; no crash. **Phone (R9ZY30X6A8H):** layout as in the sketch; holding the up-left zone lit the bracket with Up and Left; no crash; Sonic's keypad choice put back to Number pad only. **Not checked:** landscape (the * and # sit with the number keys' own positions); that * and # reach a game.

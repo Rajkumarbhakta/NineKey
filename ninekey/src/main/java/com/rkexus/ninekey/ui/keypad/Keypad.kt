@@ -23,6 +23,7 @@ import com.rkexus.ninekey.bridge.GameKey
 import com.rkexus.ninekey.bridge.KeyPlacement
 import com.rkexus.ninekey.bridge.KeypadKey
 import com.rkexus.ninekey.bridge.KeypadLayout
+import com.rkexus.ninekey.bridge.KeysShown
 import com.rkexus.ninekey.bridge.fillingFreeArea
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -59,6 +60,7 @@ fun Keypad(
                 key = key,
                 scale = placement.scale,
                 widthStretch = placement.widthStretch,
+                diagonals = layout.shown == KeysShown.DPadOnly,
                 pressed = pressed,
                 modifier = Modifier
                     .offset(left.dp, top.dp)
@@ -72,7 +74,7 @@ fun Keypad(
                             pressed = now
                         }
                         try {
-                            if (key == KeypadKey.DPad) trackDPad(placement.scale, update) else trackKey(key.gameKey!!, update)
+                            if (key == KeypadKey.DPad) trackDPad(placement.scale, layout.shown == KeysShown.DPadOnly, update) else trackKey(key.gameKey!!, update)
                         } finally {
                             // The keypad left the screen (pause, editor, game screen change) mid-press.
                             update(emptySet())
@@ -108,13 +110,13 @@ private suspend fun PointerInputScope.trackKey(key: GameKey, update: (Set<GameKe
  * The D-pad, like a phone's rocker: the middle is OK; elsewhere the finger's direction picks
  * one arrow, or two for a diagonal. Sliding the finger changes direction without lifting.
  */
-private suspend fun PointerInputScope.trackDPad(scale: Float, update: (Set<GameKey>) -> Unit) {
+private suspend fun PointerInputScope.trackDPad(scale: Float, wideDiagonals: Boolean, update: (Set<GameKey>) -> Unit) {
     val okRadius = 30.dp.toPx() * scale
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         down.consume()
         var pointer = down.id
-        update(dpadKeys(down.position, size.width / 2f, size.height / 2f, okRadius))
+        update(dpadKeys(down.position, size.width / 2f, size.height / 2f, okRadius, wideDiagonals))
         while (true) {
             val event = awaitPointerEvent()
             event.changes.forEach { it.consume() }
@@ -122,14 +124,14 @@ private suspend fun PointerInputScope.trackDPad(scale: Float, update: (Set<GameK
             val change = event.changes.firstOrNull { it.id == pointer && it.pressed }
                 ?: event.changes.firstOrNull { it.pressed }?.also { pointer = it.id }
                 ?: break
-            update(dpadKeys(change.position, size.width / 2f, size.height / 2f, okRadius))
+            update(dpadKeys(change.position, size.width / 2f, size.height / 2f, okRadius, wideDiagonals))
         }
         update(emptySet())
     }
 }
 
 /** Arrows are 60° wide and diagonals 30°, so a diagonal needs a deliberate corner press. */
-private fun dpadKeys(at: Offset, cx: Float, cy: Float, okRadius: Float): Set<GameKey> {
+private fun dpadKeys(at: Offset, cx: Float, cy: Float, okRadius: Float, wideDiagonals: Boolean): Set<GameKey> {
     val dx = at.x - cx
     val dy = at.y - cy
     if (hypot(dx, dy) < okRadius) return setOf(GameKey.Fire)
@@ -139,14 +141,17 @@ private fun dpadKeys(at: Offset, cx: Float, cy: Float, okRadius: Float): Set<Gam
         val d = abs(((angle - target + 540) % 360) - 180)
         return d <= halfWidth
     }
+    // With the diagonal marks shown, the eight directions share the circle equally (45° each).
+    val arrow = if (wideDiagonals) 22.5 else 30.0
+    val diagonal = if (wideDiagonals) 22.5 else 15.0
     return when {
-        near(0.0, 30.0) -> setOf(GameKey.Right)
-        near(90.0, 30.0) -> setOf(GameKey.Down)
-        near(180.0, 30.0) -> setOf(GameKey.Left)
-        near(270.0, 30.0) -> setOf(GameKey.Up)
-        near(45.0, 15.0) -> setOf(GameKey.Down, GameKey.Right)
-        near(135.0, 15.0) -> setOf(GameKey.Down, GameKey.Left)
-        near(225.0, 15.0) -> setOf(GameKey.Up, GameKey.Left)
+        near(0.0, arrow) -> setOf(GameKey.Right)
+        near(90.0, arrow) -> setOf(GameKey.Down)
+        near(180.0, arrow) -> setOf(GameKey.Left)
+        near(270.0, arrow) -> setOf(GameKey.Up)
+        near(45.0, diagonal) -> setOf(GameKey.Down, GameKey.Right)
+        near(135.0, diagonal) -> setOf(GameKey.Down, GameKey.Left)
+        near(225.0, diagonal) -> setOf(GameKey.Up, GameKey.Left)
         else -> setOf(GameKey.Up, GameKey.Right)
     }
 }

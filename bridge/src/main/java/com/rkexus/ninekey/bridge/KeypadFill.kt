@@ -22,6 +22,9 @@ private const val ROW_GAP_DP = 8f
 
 private val EXTRA_ROW_ORDER = listOf(KeypadKey.Call, KeypadKey.KeyA, KeypadKey.KeyB, KeypadKey.End)
 
+/** Size of the * and # keys beside a D-pad that fills the screen. */
+private const val DPAD_ONLY_NUMBER_SCALE = 1.15f
+
 /** Space between the extra keys in their row. */
 private const val EXTRA_GAP_DP = 16f
 
@@ -87,6 +90,17 @@ fun KeypadLayout.filledOrNull(areaW: Float, areaH: Float, freeTop: Float, stackB
                 fromBottom = false,
                 scale = side / KeypadKey.DPad.baseWidthDp,
             )
+            // * and # in the bottom corners, outside the disc.
+            keysInUse.filter { it.key in DPAD_ONLY_NUMBER_KEYS }.forEach { number ->
+                val sized = number.copy(scale = DPAD_ONLY_NUMBER_SCALE)
+                val right = number.key == KeypadKey.Pound
+                placed[number.key] = sized.copy(
+                    x = EDGE_MARGIN_DP + sized.widthDp / 2,
+                    fromRight = right,
+                    y = padTop + padH - sized.heightDp / 2,
+                    fromBottom = false,
+                )
+            }
         }
         KeysShown.NumberPadOnly -> placeNumbers(placed, padLeft, padTop, padW, padH)
         KeysShown.Both -> Unit
