@@ -1380,3 +1380,41 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 - **Rajkumar:** "read @docs/". Read the Product Plan in full and the chat history headings plus the latest entries (Session 7: screen sizes, UMK3, 3D checks, M3G Test). Checked the design file only by size (8 MB bundle), since its 17 screens are written up in Session 1.
 - **Repo state:** branch `spike/ai-upscale`; uncommitted changes in the bridge (`CoreBridge`, `GameSettings`, `Keypad`, `KeypadFill`, `NineKeyBridge`, `BridgeGameActivity`, `CoreGameSession`), the game and settings UI (`GameFormSheet`, `GameOverlay`, `GameSettingsSheet`/`ViewModel`, `NineKeyIcons`, `KeypadEditor`/`ViewModel`, `SettingsScreen`) and this file.
 - Nothing built or changed apart from this entry.
+
+### Mute, 2× fast-forward and Games folder (Session 8, 2026-12-22)
+**Rajkumar:** "continue" after the roadmap answer. Asked which "Coming soon" controls to build for v1.0.
+
+**Rajkumar decided**
+- Build **Mute** (overlay), **Fast-forward** (overlay) and **Games folder** (Settings > Storage) now. Everything else not built keeps its greyed "Coming soon" (Game controller, Music, Compatibility, Report).
+- **Mute:** a small core hook (4th): a game-wide mute switch in the core's players.
+- **Fast-forward:** a core hook in the installer (games imported before it need importing again); **2× on/off**, off again when the game restarts.
+- **Games folder = storage location**, as **Phone or SD card** (NineKey's own folder on each, no storage permission). "All files access" was offered and turned down (Play risk). Found first: on Android 10+ the core ignored its folder setting entirely.
+
+**Decided by me (tell me if you want otherwise)**
+- Mute is also per session (resets when the game restarts), like Fast.
+- While fast, a Backlight "2×" chip shows beside the Menu button (portrait strip and landscape corner); tapping it goes back to normal speed.
+- A game imported before the clock rewrite shows Fast greyed with "Re-import" (TalkBack: "Import the game again to use it").
+- Moving: a confirm dialog with the size, a non-cancellable progress dialog ("Moving games"), a snackbar when done. A game left open in the background is closed first (the dialog says so). Imports and backups wait during a move; a move during an import or backup is refused ("Wait until the import or backup is done").
+- The Games folder row: "Phone storage · 3 MB", "SD card · 3 MB", or "SD card not found · using phone storage". The dialog lists both places with free space; SD card is greyed "No SD card inserted" when there's none.
+
+**Built**
+- **Core (Mute):** `javax/microedition/media/GameSound.java` (new). `BasePlayer` and `SynthPlayer` join it on their first `start()`, apply it there and whenever the game sets volume, and re-apply on change; the game's own level and mute come back when it's off. `BasePlayer.updateVolume` split into `applyVolume` + event so the switch doesn't send the game volume events.
+- **Core (Fast):** `javax/microedition/shell/GameClock.java` (new: `currentTimeMillis`, `sleep`, `setSpeed`, continuous time). `dexlib` `cf/cst/MethodRefRemap.java` (new) + one line in `ConstantPoolParser` (method refs). `ru/woesss/j2me/installer/GameClockRewrite.java` (new): reads the jar's classes to find `Thread` subclasses (unqualified `sleep()` names them), sets the remap for the conversion; `AppInstaller.install` calls it around dx.
+- **Core (Games folder):** `Config.appStorageDir`: on Android 10+ `emulator_dir` is used if it is one of the app's mounted external folders, else the phone's.
+- **Bridge:** `GameSession.muted/setMuted`, `canFastForward/fastForward/setFastForward` (CoreGameSession: `GameSound`, `GameClock`, `usesGameClock` scans converted.dex). `GameStorage.kt` (new): `StoragePlace`, `StorageInfo`, `StorageMove`, `StorageProblem` and the mover; `NineKeyBridge.storageInfo/storageMove/moveStorage/clearStorageMove`.
+- **App:** overlay Fast and Mute as real toggles (`QuickToggle` got a note), `FastChip`; Settings Games folder row, `StorageDialogs.kt` (place picker, confirm, progress/failed/snackbar), `ProgressDialog` shared from `BackupDialogs`.
+- **Bug fixed (bridge, found while testing):** after Resume a game that only calls `repaint()` (not `serviceRepaints()`) stayed frozen: a repaint asked for while held is dropped by the core but stays "pending". `CoreGameSession.release()` now runs the core's full repaint (`Canvas.repaintInternal`, by reflection; `javax.**` is kept by ProGuard; falls back to restarting the surface).
+- **Product Plan updated:** overlay row (Mute, 2×), new Games folder row, v1.2 row (fast-forward moved to v1.0), App settings row, and the three new hooks in Architecture.
+
+**Checked (emulator NineKey_Test_API36, cold boot worked this time)**
+- **Fast:** a test game `ClockTest` (scratchpad `clocktest/`: game time, a `Thread.sleep(100)` counter, and unqualified `sleep(100)` in a `Thread` subclass) imported through the picker; dexdump shows all four calls going to `GameClock`. 1×: 10 s per 10 s. 2×: time 17.3 → 37.6 s and both sleep counters 17.1 → 37.0 s in 10 real seconds. Chip tapped: back to 10.1 s per 10 s, time carried on (no jump back). Sonic (imported earlier): Fast greyed "Re-import".
+- **Mute** (temporary logs, removed): Sonic: the playing music player went to gain 0 on Mute; players the game started while muted (and its own setLevel calls) stayed at 0; after Mute off, new sounds at 1.0. UMK3: all fight sounds started at 0 while muted. UMK3 closes its sounds when paused, so unmuting there had no live player to restore. Both games play music through Android's media player (`MicroPlayer`); the native synth path (`SynthPlayer`) wasn't reached by any game here.
+- **Games folder** (virtual SD card: `sm set-virtual-disk true`, partitioned public): Phone → SD: 61 files identical by md5, dates kept, phone folder empty, database rebuilt on the card, 10 games with favourites/last played, UMK3 ran from the card and remembered its saved Music choice. Card unmounted + NineKey restarted: empty library, row "SD card not found · using phone storage", SD greyed. Card back + restart: games back. SD → Phone: identical except UMK3's save (played in between); card folder empty.
+- No crash or ANR in logcat during the pass.
+
+**Not checked:** the phone (only the emulator was used); hearing the sound (the emulator's audio isn't audible here; checked through gains); the native MIDI synth path with Mute; Fast on a real game imported after this change (only ClockTest); landscape chip; NoSpace and Busy messages; a big collection's move time; Android 8–9 (legacy storage: the core uses the setting directly there).
+
+**Known limits**
+- Fast doesn't cover `Object.wait(long)`, `java.util.Timer`, or games that run flat out; music doesn't speed up.
+- With the SD card chosen and taken out, NineKey uses the phone's folder until the card is back **and NineKey restarts**; games imported meanwhile stay on the phone's folder and disappear from the library when the card is back.
+- **Rajkumar:** "commit it" → committed on `spike/ai-upscale` (not pushed).

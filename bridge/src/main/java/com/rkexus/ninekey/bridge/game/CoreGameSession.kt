@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -35,6 +36,8 @@ import javax.microedition.lcdui.Display
 import javax.microedition.lcdui.event.CanvasEvent
 import javax.microedition.lcdui.keyboard.KeyMapper
 import javax.microedition.lcdui.Displayable
+import javax.microedition.media.GameSound
+import javax.microedition.shell.GameClock
 import javax.microedition.util.ContextHolder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -146,8 +149,24 @@ internal class CoreGameSession(
             recreateSurface()
         } else {
             notifyGame(CanvasEvent.SHOW_NOTIFY)
+            repaintWhole()
         }
         updateClock()
+    }
+
+    /**
+     * A repaint the game asks for while it's hidden is dropped by the core but stays marked as
+     * pending, and every later repaint() then waits for it: a game that only calls repaint()
+     * (not serviceRepaints()) would stay frozen after Resume. The core's own full repaint (what
+     * it does when its surface comes back) clears that; it runs after the show event above.
+     */
+    private fun repaintWhole() {
+        val canvas = activity.current as? Canvas ?: return
+        runCatching { repaintInternal.invoke(canvas) }
+            .onFailure {
+                Log.w(TAG, "Full repaint failed; restarting the surface", it)
+                recreateSurface()
+            }
     }
 
     /** Hide/show events are how the core tells a game it left or came back to the screen. */
@@ -507,6 +526,34 @@ internal class CoreGameSession(
         heldKeys.keys.toList().forEach { releaseKey(it, now = true) }
     }
 
+    // --- Sound and speed -----------------------------------------------------------------
+
+    private val _muted = MutableStateFlow(GameSound.isMuted())
+    override val muted: StateFlow<Boolean> = _muted.asStateFlow()
+
+    override fun setMuted(muted: Boolean) {
+        GameSound.setMuted(muted)
+        _muted.value = muted
+    }
+
+    private val _canFastForward = MutableStateFlow(false)
+    override val canFastForward: StateFlow<Boolean> = _canFastForward.asStateFlow()
+    private val _fastForward = MutableStateFlow(GameClock.getSpeed() > 1f)
+    override val fastForward: StateFlow<Boolean> = _fastForward.asStateFlow()
+
+    init {
+        // A game converted with the clock rewrite names NineKey's clock in its code.
+        if (key.isNotEmpty()) {
+            io.launch { _canFastForward.value = usesGameClock(File(Config.getAppDir() + key, Config.MIDLET_DEX_FILE)) }
+        }
+    }
+
+    override fun setFastForward(on: Boolean) {
+        if (!_canFastForward.value) return
+        GameClock.setSpeed(if (on) FAST_SPEED else 1f)
+        _fastForward.value = on
+    }
+
     override fun openKeypadEditor() {
         if (_editingKeypad.value) return
         _editingKeypad.value = true
@@ -643,6 +690,15 @@ internal class CoreGameSession(
 
         /** Shortest time a key stays down: one frame of a game running at about 8 frames a second. */
         private const val MIN_HOLD_MS = 120L
+        /** Fast-forward: the game's clock runs this many times as fast. */
+        private const val FAST_SPEED = 2f
+
+        private const val TAG = "NineKeyGame"
+
+        /** The core's Canvas.repaintInternal(): kept by its ProGuard rules (javax.**). */
+        private val repaintInternal by lazy {
+            Canvas::class.java.getDeclaredMethod("repaintInternal").apply { isAccessible = true }
+        }
     }
 }
 
@@ -699,3 +755,15 @@ private fun View.findSurface(): SurfaceView? = when (this) {
 
 private fun String.toFileName(): String =
     replace(Regex("[^A-Za-z0-9 _-]"), "").trim().replace(' ', '_').ifEmpty { "NineKey" }
+
+/** Whether a converted game calls NineKey's clock (it names the class in its code). */
+private fun usesGameClock(dex: File): Boolean {
+    val needle = "Ljavax/microedition/shell/GameClock;".toByteArray()
+    return runCatching {
+        val bytes = dex.readBytes()
+        val first = needle[0]
+        (0..bytes.size - needle.size).any { i ->
+            bytes[i] == first && needle.indices.all { bytes[i + it] == needle[it] }
+        }
+    }.getOrDefault(false)
+}

@@ -136,6 +136,7 @@ internal class CoreBridge @Inject constructor(
 
     override fun importGames(uris: List<Uri>) {
         val activity = host.value ?: return
+        if (moving) return
         importer.start(uris, ViewModelProvider(activity)[AppListModel::class.java].appRepository)
     }
 
@@ -168,16 +169,40 @@ internal class CoreBridge @Inject constructor(
 
     override val backup: StateFlow<BackupTask?> get() = backups.task
 
-    override fun exportBackup(target: Uri) = backups.export(target)
+    override fun exportBackup(target: Uri) {
+        if (!moving) backups.export(target)
+    }
 
     override fun openBackup(source: Uri) = backups.open(source)
 
     override fun importBackup() {
         val activity = host.value ?: return
+        if (moving) return
         backups.import(ViewModelProvider(activity)[AppListModel::class.java].appRepository)
     }
 
     override fun clearBackup() = backups.clear()
+
+    private val storage by lazy { GameStorage(context.applicationContext, appScope) }
+
+    override suspend fun storageInfo(): StorageInfo = storage.info()
+
+    override val storageMove: StateFlow<StorageMove?> get() = storage.move
+
+    override fun moveStorage(to: StoragePlace) {
+        val activity = host.value ?: return
+        val importing = importer.run.value?.finished == false
+        if (importing || backups.task.value?.isRunning == true) {
+            storage.failBusy(to)
+            return
+        }
+        storage.moveTo(to, ViewModelProvider(activity)[AppListModel::class.java].appRepository)
+    }
+
+    override fun clearStorageMove() = storage.clear()
+
+    /** The games folder is being moved: imports and backups wait (the Settings dialog shows it). */
+    private val moving get() = storage.move.value?.isRunning == true
 
     private val aiModelDownloads by lazy { AiModelDownloads(context.applicationContext, appScope) }
 

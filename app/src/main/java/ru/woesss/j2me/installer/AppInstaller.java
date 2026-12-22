@@ -288,11 +288,15 @@ public class AppInstaller {
 			}
 		}
 		try {
+			// NineKey: the game's clock goes through GameClock, for fast-forward.
+			GameClockRewrite.prepare(srcJar);
 			Main.main(new String[]{"--no-optimize", "--core-library",
 					"--output=" + tmpDir + Config.MIDLET_DEX_FILE,
 					srcJar.getAbsolutePath()});
 		} catch (Throwable e) {
 			throw new ConverterException("Dexing error", e);
+		} finally {
+			GameClockRewrite.clear();
 		}
 		if (manifest != null) {
 			manifest.merge(newDesc);

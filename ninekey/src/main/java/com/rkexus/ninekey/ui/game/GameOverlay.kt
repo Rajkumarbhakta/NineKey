@@ -180,6 +180,9 @@ fun GameOverlay(
     val keypad by (if (landscape) viewModel.landscapeKeypad else viewModel.portraitKeypad)
         .collectAsStateWithLifecycle()
     val gameScreen by session.gameScreen.collectAsStateWithLifecycle()
+    val muted by session.muted.collectAsStateWithLifecycle()
+    val canFastForward by session.canFastForward.collectAsStateWithLifecycle()
+    val fastForward by session.fastForward.collectAsStateWithLifecycle()
     val density = LocalDensity.current.density
 
     // A phone skin (portrait only; a stretched picture would hide it): a handset drawn around
@@ -318,6 +321,7 @@ fun GameOverlay(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (making != null) AiArtChip(making.percent, making.minutesLeft)
+                    if (fastForward) FastChip(onClick = { session.setFastForward(false) })
                     MenuButton(compact = true, onClick = session::pause)
                 }
             } else {
@@ -325,6 +329,8 @@ fun GameOverlay(
                 TopStrip(
                     title = session.title,
                     aiArt = making,
+                    fastForward = fastForward,
+                    onNormalSpeed = { session.setFastForward(false) },
                     onScreenshot = screenshot,
                     onMenu = session::pause,
                     modifier = Modifier
@@ -364,9 +370,13 @@ fun GameOverlay(
                 iconPath = session.iconPath,
                 playedMs = playedMs,
                 smooth = settings?.let { it.filter != Filter.None },
+                fast = if (canFastForward) fastForward else null,
+                muted = muted,
                 keysShown = keypad?.shown,
                 onResume = session::resume,
                 onSmooth = viewModel::setSmooth,
+                onFast = session::setFastForward,
+                onMuted = session::setMuted,
                 onKeysShown = { viewModel.setKeysShown(orientation, it) },
                 onScreenshot = screenshot,
                 onEditKeypad = session::openKeypadEditor,
@@ -448,6 +458,8 @@ fun GameOverlay(
 private fun TopStrip(
     title: String,
     aiArt: AiArt.Making?,
+    fastForward: Boolean,
+    onNormalSpeed: () -> Unit,
     onScreenshot: () -> Unit,
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
@@ -469,6 +481,7 @@ private fun TopStrip(
             modifier = Modifier.weight(1f),
         )
         if (aiArt != null) AiArtChip(aiArt.percent, aiArt.minutesLeft)
+        if (fastForward) FastChip(onClick = onNormalSpeed)
         Surface(
             onClick = onScreenshot,
             shape = CircleShape,
@@ -483,6 +496,29 @@ private fun TopStrip(
             }
         }
         MenuButton(compact = false, onClick = onMenu)
+    }
+}
+
+/** Fast-forward is on: the game runs at twice its speed. Tapping goes back to normal speed. */
+@Composable
+private fun FastChip(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        modifier = modifier
+            .height(MENU_BUTTON_HEIGHT_DP.dp)
+            .semantics { contentDescription = "Fast-forward on. Tap for normal speed" },
+    ) {
+        Row(
+            Modifier.padding(start = 8.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(NineKeyIcons.FastForward, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text("2×", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        }
     }
 }
 
@@ -637,9 +673,13 @@ private fun PausedSheet(
     iconPath: String?,
     playedMs: Long,
     smooth: Boolean?,
+    fast: Boolean?,
+    muted: Boolean,
     keysShown: KeysShown?,
     onResume: () -> Unit,
     onSmooth: (Boolean) -> Unit,
+    onFast: (Boolean) -> Unit,
+    onMuted: (Boolean) -> Unit,
     onKeysShown: (KeysShown) -> Unit,
     onScreenshot: () -> Unit,
     onEditKeypad: () -> Unit,
@@ -689,8 +729,32 @@ private fun PausedSheet(
                     onCheckedChange = onSmooth,
                     modifier = Modifier.weight(1f),
                 )
-                QuickAction(NineKeyIcons.FastForward, "Fast", note = "Soon", onClick = null, modifier = Modifier.weight(1f))
-                QuickAction(NineKeyIcons.Mute, "Mute", note = "Soon", onClick = null, modifier = Modifier.weight(1f))
+                if (fast != null) {
+                    QuickToggle(
+                        icon = NineKeyIcons.FastForward,
+                        label = "Fast",
+                        note = "2×",
+                        checked = fast,
+                        enabled = true,
+                        onCheckedChange = onFast,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    // Imported before fast-forward came in: the game's clock isn't NineKey's.
+                    QuickAction(
+                        NineKeyIcons.FastForward, "Fast", note = "Re-import", onClick = null,
+                        description = "Fast-forward. Import the game again to use it",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                QuickToggle(
+                    icon = NineKeyIcons.Mute,
+                    label = "Mute",
+                    checked = muted,
+                    enabled = true,
+                    onCheckedChange = onMuted,
+                    modifier = Modifier.weight(1f),
+                )
                 QuickAction(NineKeyIcons.Camera, "Screenshot", onClick = onScreenshot, modifier = Modifier.weight(1f))
             }
 
@@ -741,6 +805,7 @@ private fun QuickToggle(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    note: String? = null,
 ) {
     ToggleButton(
         checked = checked,
@@ -760,7 +825,7 @@ private fun QuickToggle(
         contentPadding = PaddingValues(4.dp),
         modifier = modifier.height(72.dp),
     ) {
-        QuickContent(icon, label, note = null)
+        QuickContent(icon, label, note)
     }
 }
 
@@ -772,6 +837,7 @@ private fun QuickAction(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     note: String? = null,
+    description: String? = null,
 ) {
     val shape = RoundedCornerShape(16.dp)
     val color = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -786,7 +852,7 @@ private fun QuickAction(
             color = color,
             modifier = modifier
                 .height(72.dp)
-                .semantics { contentDescription = "$label, ${note ?: "unavailable"}" },
+                .semantics { contentDescription = description ?: "$label, ${note ?: "unavailable"}" },
         ) {
             Box(Modifier.alpha(0.45f), contentAlignment = Alignment.Center) { QuickContent(icon, label, note) }
         }

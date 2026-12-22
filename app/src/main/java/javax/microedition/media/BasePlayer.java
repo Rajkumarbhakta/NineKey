@@ -28,7 +28,7 @@ import javax.microedition.amms.control.PanControl;
 import javax.microedition.amms.control.audioeffect.EqualizerControl;
 import javax.microedition.media.control.VolumeControl;
 
-public class BasePlayer implements Player, VolumeControl, PanControl {
+public class BasePlayer implements Player, VolumeControl, PanControl, GameSound.Listener {
 	private final ExecutorService callbackExecutor = Executors.newSingleThreadExecutor(r -> {
 		Thread thread = new Thread(r, "MidletPlayerCallback");
 		thread.setUncaughtExceptionHandler((t, e) ->
@@ -159,6 +159,11 @@ public class BasePlayer implements Player, VolumeControl, PanControl {
 		prefetch();
 
 		if (state == PREFETCHED) {
+			// NineKey: follow the game-wide mute from the first start.
+			GameSound.register(this);
+			if (GameSound.isMuted()) {
+				applyVolume();
+			}
 			doStart();
 
 			state = STARTED;
@@ -279,9 +284,22 @@ public class BasePlayer implements Player, VolumeControl, PanControl {
 	// VolumeControl
 
 	private void updateVolume() {
+		applyVolume();
+		postEvent(PlayerListener.VOLUME_CHANGED, this);
+	}
+
+	/** NineKey: the game-wide mute changed (see {@link GameSound}). */
+	@Override
+	public synchronized void onGameMuteChanged() {
+		if (state != CLOSED) {
+			applyVolume();
+		}
+	}
+
+	private void applyVolume() {
 		float left, right;
 
-		if (mute) {
+		if (mute || GameSound.isMuted()) {
 			left = right = 0;
 		} else {
 			left = right = volumeToGain(level);
@@ -293,7 +311,6 @@ public class BasePlayer implements Player, VolumeControl, PanControl {
 		}
 
 		doSetVolume(left, right);
-		postEvent(PlayerListener.VOLUME_CHANGED, this);
 	}
 
 	private float volumeToGain(int volume) {

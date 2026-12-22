@@ -63,7 +63,7 @@ fun BackupDialogs(task: BackupTask?, onImport: () -> Unit, onClear: () -> Unit) 
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ProgressDialog(title: String, progress: Float?) {
+internal fun ProgressDialog(title: String, progress: Float?) {
     AlertDialog(
         onDismissRequest = {},
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),

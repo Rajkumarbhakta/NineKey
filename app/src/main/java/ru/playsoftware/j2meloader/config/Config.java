@@ -85,7 +85,7 @@ public class Config {
 		SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
 		String path = FileUtils.isExternalStorageLegacy() ?
 				preferences.getString(PREF_EMULATOR_DIR, null) :
-				context.getExternalFilesDir(null).getPath();
+				appStorageDir(context, preferences.getString(PREF_EMULATOR_DIR, null));
 		if (path == null) {
 			path = Environment.getExternalStorageDirectory() + "/" + appName;
 		}
@@ -154,6 +154,22 @@ public class Config {
 			intent.putExtra(KEY_START_ARGUMENTS, arguments);
 			context.startActivity(intent);
 		}
+	}
+
+	/**
+	 * NineKey: the app's own folder on the storage the player chose in NineKey (the phone or an
+	 * SD card), if {@code chosen} is one of them and it's there; otherwise the phone's.
+	 */
+	private static String appStorageDir(Context context, String chosen) {
+		if (chosen != null) {
+			for (File dir : context.getExternalFilesDirs(null)) {
+				if (dir != null && dir.getPath().equals(chosen)
+						&& Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(dir))) {
+					return chosen;
+				}
+			}
+		}
+		return context.getExternalFilesDir(null).getPath();
 	}
 
 	private static void initDirs(String path) {

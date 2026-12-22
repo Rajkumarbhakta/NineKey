@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rkexus.ninekey.BuildConfig
 import com.rkexus.ninekey.bridge.AiModelItem
@@ -51,6 +52,8 @@ import com.rkexus.ninekey.bridge.AppSettings
 import com.rkexus.ninekey.bridge.AppTheme
 import com.rkexus.ninekey.bridge.KeypadTextSize
 import com.rkexus.ninekey.bridge.Preset
+import com.rkexus.ninekey.bridge.StorageInfo
+import com.rkexus.ninekey.bridge.StoragePlace
 import com.rkexus.ninekey.ui.components.NineKeyLargeTopAppBar
 import com.rkexus.ninekey.ui.components.NineKeySnackbarHost
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
@@ -69,6 +72,14 @@ fun SettingsScreen(onOpenLicences: () -> Unit, onOpenAiModels: () -> Unit, viewM
     val backup by viewModel.backup.collectAsStateWithLifecycle()
     val aiModels by viewModel.aiModels.collectAsStateWithLifecycle()
     val shareUsage by viewModel.shareUsage.collectAsStateWithLifecycle()
+    val storage by viewModel.storage.collectAsStateWithLifecycle()
+    val storageMove by viewModel.storageMove.collectAsStateWithLifecycle()
+    var moveTarget by rememberSaveable { mutableStateOf<StoragePlace?>(null) }
+    // An SD card may have been put in or taken out while NineKey was away.
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshStorage()
+        onPauseOrDispose {}
+    }
     val exportTarget = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ZIP_MIME)) { uri ->
         uri?.let(viewModel::exportBackup)
     }
@@ -95,9 +106,24 @@ fun SettingsScreen(onOpenLicences: () -> Unit, onOpenAiModels: () -> Unit, viewM
             onOpenAiModels = onOpenAiModels,
             shareUsage = shareUsage,
             onShareUsage = viewModel::setShareUsage,
+            storage = storage,
         )
     }
     BackupDialogs(backup, onImport = viewModel::importBackup, onClear = viewModel::clearBackup)
+    StorageMoveDialogs(storageMove, onClear = viewModel::clearStorageMove)
+    val target = moveTarget
+    val info = storage
+    if (target != null && info != null) {
+        ConfirmMoveDialog(
+            info = info,
+            to = target,
+            onMove = {
+                moveTarget = null
+                viewModel.moveStorage(target)
+            },
+            onCancel = { moveTarget = null },
+        )
+    }
 
     val current = settings ?: AppSettings()
     when (dialog) {
@@ -149,11 +175,15 @@ fun SettingsScreen(onOpenLicences: () -> Unit, onOpenAiModels: () -> Unit, viewM
             onDismiss = { dialog = null },
         )
         SettingsDialog.About -> AboutDialog(onDismiss = { dialog = null })
+        // The row only opens it once the storage is read.
+        SettingsDialog.Storage -> storage?.let {
+            StoragePlaceDialog(it, onPick = { place -> moveTarget = place }, onDismiss = { dialog = null })
+        }
         null -> Unit
     }
 }
 
-private enum class SettingsDialog { Theme, DefaultPreset, KeypadTextSize, About }
+private enum class SettingsDialog { Theme, DefaultPreset, KeypadTextSize, Storage, About }
 
 @Composable
 private fun SettingsContent(
@@ -170,6 +200,7 @@ private fun SettingsContent(
     onOpenAiModels: () -> Unit,
     shareUsage: Boolean,
     onShareUsage: (Boolean) -> Unit,
+    storage: StorageInfo?,
 ) {
     Column(
         Modifier
@@ -215,7 +246,13 @@ private fun SettingsContent(
             SettingRow(NineKeyIcons.Gamepad, "Game controller", "Coming soon", enabled = false)
         }
         Group("Storage") {
-            SettingRow(NineKeyIcons.Folder, "Games folder", "Coming soon", enabled = false)
+            SettingRow(
+                NineKeyIcons.Folder,
+                "Games folder",
+                storageSummary(storage),
+                enabled = storage != null,
+                onClick = { onOpenDialog(SettingsDialog.Storage) },
+            )
             SettingRow(NineKeyIcons.Upload, "Export backup", "Games, saves and settings in one file", onClick = onExportBackup)
             SettingRow(NineKeyIcons.Download, "Import backup", "From NineKey or J2ME Loader", onClick = onImportBackup)
             SettingRow(

@@ -11,10 +11,15 @@ import com.rkexus.ninekey.bridge.BackupTask
 import com.rkexus.ninekey.bridge.KeypadTextSize
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.bridge.Preset
+import com.rkexus.ninekey.bridge.StorageInfo
+import com.rkexus.ninekey.bridge.StorageMove
+import com.rkexus.ninekey.bridge.StoragePlace
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -39,6 +44,24 @@ class SettingsViewModel @Inject constructor(
     fun importBackup() = bridge.importBackup()
 
     fun clearBackup() = bridge.clearBackup()
+
+    private val _storage = MutableStateFlow<StorageInfo?>(null)
+
+    /** Games folder (Storage): where games are kept and the room on each place; null while reading. */
+    val storage: StateFlow<StorageInfo?> = _storage.asStateFlow()
+
+    /** A move of the games folder; runs on in the background if the user leaves. */
+    val storageMove: StateFlow<StorageMove?> = bridge.storageMove
+
+    /** Reads [storage] again (an SD card may have come or gone, or a move finished). */
+    fun refreshStorage() = change { _storage.value = bridge.storageInfo() }
+
+    fun moveStorage(to: StoragePlace) = bridge.moveStorage(to)
+
+    fun clearStorageMove() {
+        bridge.clearStorageMove()
+        refreshStorage()
+    }
 
     /** The downloadable AI models, for the "n of m on this phone" line. */
     val aiModels: StateFlow<List<AiModelItem>> = bridge.aiModels

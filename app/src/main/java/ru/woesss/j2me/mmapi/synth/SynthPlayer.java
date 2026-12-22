@@ -33,6 +33,7 @@ import javax.microedition.amms.control.PanControl;
 import javax.microedition.amms.control.audioeffect.EqualizerControl;
 import javax.microedition.media.BasePlayer2;
 import javax.microedition.media.Control;
+import javax.microedition.media.GameSound;
 import javax.microedition.media.InternalEqualizer;
 import javax.microedition.media.InternalMetaData;
 import javax.microedition.media.MediaException;
@@ -47,7 +48,7 @@ import javax.microedition.media.tone.ToneSequence;
 import ru.woesss.j2me.mmapi.control.MIDIControlImpl;
 import ru.woesss.j2me.mmapi.protocol.device.DeviceMetaData;
 
-class SynthPlayer extends BasePlayer2 implements VolumeControl, PanControl, ToneControl {
+class SynthPlayer extends BasePlayer2 implements VolumeControl, PanControl, ToneControl, GameSound.Listener {
 	private static final String TAG = SynthPlayer.class.getSimpleName();
 
 	private final ExecutorService callbackExecutor = Executors.newSingleThreadExecutor(r -> {
@@ -126,6 +127,11 @@ class SynthPlayer extends BasePlayer2 implements VolumeControl, PanControl, Tone
 		prefetch();
 
 		if (state == PREFETCHED) {
+			// NineKey: follow the game-wide mute from the first start.
+			GameSound.register(this);
+			if (GameSound.isMuted()) {
+				library.setVolume(handle, 0, 0);
+			}
 			library.start(handle);
 
 			state = STARTED;
@@ -384,7 +390,24 @@ class SynthPlayer extends BasePlayer2 implements VolumeControl, PanControl, Tone
 		super.finalize();
 	}
 
+	/** NineKey: the game-wide mute changed (see {@link GameSound}). */
+	@Override
+	public void onGameMuteChanged() {
+		if (state == CLOSED) {
+			return;
+		}
+		if (mute) {
+			library.setVolume(handle, 0, 0);
+		} else {
+			updateVolume();
+		}
+	}
+
 	private void updateVolume() {
+		if (GameSound.isMuted()) {
+			library.setVolume(handle, 0, 0);
+			return;
+		}
 		float gain = volumeToGain(volume);
 		if (pan == 0) {
 			library.setVolume(handle, gain, gain);

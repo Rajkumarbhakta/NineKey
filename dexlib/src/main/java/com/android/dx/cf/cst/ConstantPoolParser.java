@@ -316,7 +316,8 @@ public final class ConstantPoolParser {
                     CstType type = (CstType) parse0(classIndex, wasUtf8);
                     int natIndex = bytes.getUnsignedShort(at + 3);
                     CstNat nat = (CstNat) parse0(natIndex, wasUtf8);
-                    cst = new CstMethodRef(type, nat);
+                    // NineKey: some calls may be sent elsewhere (see MethodRefRemap).
+                    cst = new CstMethodRef(MethodRefRemap.remap(type, nat), nat);
                     break;
                 }
                 case CONSTANT_InterfaceMethodref: {

@@ -47,6 +47,25 @@ interface GameSession {
     /** The player's input on [form]: passed to the game as if made on its own screen. */
     fun formAction(action: FormAction)
 
+    /** True while the game's sound is off (the pause menu's Mute). Sound comes back when the game next starts. */
+    val muted: StateFlow<Boolean>
+
+    /** Turns all the game's sound off or back on, without the game knowing. */
+    fun setMuted(muted: Boolean)
+
+    /**
+     * Whether the game can be fast-forwarded: its clock goes through NineKey's, which is the case
+     * for games imported since fast-forward came in (older ones need importing again). False
+     * until known.
+     */
+    val canFastForward: StateFlow<Boolean>
+
+    /** True while the game runs at twice its speed. Normal speed again when the game next starts. */
+    val fastForward: StateFlow<Boolean>
+
+    /** Runs the game at twice its speed, or at normal speed. Does nothing if not [canFastForward]. */
+    fun setFastForward(on: Boolean)
+
     /** Time played in this session: only while the game is on screen and not paused. */
     fun playedMs(): Long
 

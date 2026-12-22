@@ -56,6 +56,21 @@ interface NineKeyBridge {
     /** Forgets a finished backup task, or a read backup the user didn't import. */
     fun clearBackup()
 
+    /** Where games, saves and settings are kept now, and the room on each storage. */
+    suspend fun storageInfo(): StorageInfo
+
+    /** The current or last move of the games folder; null when there is none to show. */
+    val storageMove: StateFlow<StorageMove?>
+
+    /**
+     * Moves games, saves and settings to [to] (the phone or the SD card). A game left open is
+     * closed first. Refused (Failed, Busy) while an import or backup runs.
+     */
+    fun moveStorage(to: StoragePlace)
+
+    /** Forgets a finished move once its result was seen. */
+    fun clearStorageMove()
+
     /** The downloadable AI HD models (Settings > Storage) and whether each is on this phone. */
     val aiModels: StateFlow<List<AiModelItem>>
 
