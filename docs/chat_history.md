@@ -1418,3 +1418,17 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 - Fast doesn't cover `Object.wait(long)`, `java.util.Timer`, or games that run flat out; music doesn't speed up.
 - With the SD card chosen and taken out, NineKey uses the phone's folder until the card is back **and NineKey restarts**; games imported meanwhile stay on the phone's folder and disappear from the library when the card is back.
 - **Rajkumar:** "commit it" → committed on `spike/ai-upscale` (not pushed).
+
+### Mute, 2× and Games folder checked on the phone (Session 8, 2026-12-23)
+**Rajkumar:** "test it on the phone" (Galaxy SM-E066B, Android 17, with a real 64 GB SD card).
+
+**Done first:** the phone's NineKey folder (325 files, 18 MB: 20 games with saves) pulled to the Mac as a backup (scratchpad `phone-backup/`); new debug build installed over the old one (data kept).
+
+**Checked**
+- **Mute:** Sonic: pause menu shows Mute as a toggle; on → resume → off works, no crash. Volume itself not measurable on the phone (Android doesn't report a player's gain; the phone was on silent): **Rajkumar to listen**.
+- **Fast:** Sonic (old import) shows Fast greyed "Re-import". Clock Test imported on the phone: 2× gave 20.7 s game time and 20.4 s of sleeps in ~10.4 real s; the 2× chip showed beside Menu; tapping it gave 10.4 s per ~10.4 s, no jump back.
+- **Games folder:** dialog listed Phone 74.2 GB free and SD card 55.8 GB free. Phone → SD (16 MB): progress dialog showed (0 % → 64 % → done in ~6 s on the real card); all 320 backed-up files identical on the card (+ Clock Test's 4), dates kept, phone folder empty; library 21 games with recently played; UMK3 ran from the card. SD → Phone: snackbar "Games moved to phone storage"; all files identical to the backup except UMK3's `DataStore.rsh` (the game rewrote it when played); card folder empty. No crash.
+- Seen: the progress dialog stays at 100 % for ~2 s at the end (the wait before the old copy is deleted).
+
+**Rajkumar:** "yes remove Clock Test, then commit and push" → Clock Test removed through its game page (More options › Remove game) and `Download/ClockTest.jar` deleted; library back to 20 games on phone storage. Committed and pushed.
+**Not checked on the phone:** hearing Mute; Fast on a real game imported after this change; taking the card out.
