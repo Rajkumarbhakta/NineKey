@@ -32,6 +32,16 @@ android {
         debug {
             applicationIdSuffix = ".debug"
         }
+        release {
+            // R8: shrink and optimise. The core's keep rules (games call javax.** and the
+            // vendor APIs at run time) come in through its consumerProguardFiles.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+        }
     }
 
     compileOptions {

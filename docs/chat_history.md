@@ -1432,3 +1432,26 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 
 **Rajkumar:** "yes remove Clock Test, then commit and push" → Clock Test removed through its game page (More options › Remove game) and `Download/ClockTest.jar` deleted; library back to 20 games on phone storage. Committed and pushed.
 **Not checked on the phone:** hearing Mute; Fast on a real game imported after this change; taking the card out.
+
+### What's next (Session 8, 2026-12-23)
+- **Rajkumar:** "what's next on the roadmap". Answered from the plan: every v1.0 feature row is now built; the rest of v1.0 is the test-list gate and release work. Suggested, in order: check a release (R8) build on the phone, settle the open questions (the 20 test games and three phones; Play's closed-testing rule for the account), then run the test list. The greyed controls left (Game controller, Music, Compatibility, Report) belong to v1.1/v1.2 or need a public compatibility list. Waiting for Rajkumar's choice.
+
+### Release build with R8 (Session 8, 2026-12-23)
+**Rajkumar:** "yes build the release and test it on the phone".
+**Rajkumar decided:** he signs the release himself (his own key, CN=Rajkumar Bhakta; the 17 Dec release was signed with it); **turn R8 on now**; the release app gets its games from a **backup exported by the debug app**.
+**Found:** release builds had no shrinking at all (R8 off in `:ninekey` and the core) and no signing config in Gradle.
+**Done:**
+- `ninekey/build.gradle.kts` release: `isMinifyEnabled` and `isShrinkResources` on, `proguard-android-optimize.txt` + new `ninekey/proguard-rules.pro` (empty; the core's keep rules for `javax.**` and the vendor APIs come in through its `consumerProguardFiles`, the same rules upstream J2ME Loader shipped its R8 releases with; the bridge's reflection only touches `javax.**`).
+- `./gradlew :ninekey:assembleRelease` built (4 min): APK 57 MB (was 72 MB), contents 61 MB (was 104 MB). The Crashlytics plugin uploaded the R8 mapping file to Firebase during the build (needed to read crash reports from shrunk builds).
+- Debug app on the phone: Settings › Export backup → `Download/NineKey-backup-2026-12-23.zip` (13 MB, "Backup saved · 20 games").
+**Rajkumar:** "signed apk is ready, test it on the phone" → `ninekey/release/ninekey-release.apk` (signed with his key, R8 in it: 61 MB contents).
+**Checked on the phone (release `com.rkexus.ninekey`, installed next to the debug app):**
+- Opens to the empty library; Settings › Import backup of the debug app's zip: 20 games, recently played (UMK3 on top), saves (Sonic's Green Hill 3/84 stars, N.O.V.A.'s Continue).
+- Sonic: sound question, AI HD redrew the art with LiteRT (58 % → progress chip), keys work, pause menu (Fast greyed "Re-import", Mute on), Resume.
+- Import of Clock Test (runs the shrunk dx converter and the clock rewrite): imported; 2× gave 20.7 s game time in ~10.4 s; it kept drawing after Resume (the reflection redraw fix works under R8). Clock Test removed again and its jar deleted.
+- Games folder dialog: Phone 74.1 GB free, SD card 55.8 GB free (no move done in the release).
+- Asphalt 6 and N.O.V.A. Legacy: start, menus, N.O.V.A.'s save and cutscene draw.
+- No crash, and no missing class/method/field error from NineKey in logcat for the whole run.
+**Seen (not R8):** library search for "nova" doesn't find "N.O.V.A. Legacy" (the dots must be typed).
+**Left on the phone:** the release app with the 20 restored games (a second copy, about 17 MB) and `Download/NineKey-backup-2026-12-23.zip`.
+**Not checked in the release:** moving the Games folder, Opera Mini/internet switch, exporting a backup, the keypad editor, TalkBack.
