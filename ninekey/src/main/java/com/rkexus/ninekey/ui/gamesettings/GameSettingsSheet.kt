@@ -85,6 +85,7 @@ import com.rkexus.ninekey.ui.skin.PhoneSkinSwatch
 import com.rkexus.ninekey.ui.firstStartHint
 import com.rkexus.ninekey.bridge.Preset
 import com.rkexus.ninekey.bridge.Scaling
+import com.rkexus.ninekey.bridge.ScreenSize
 import com.rkexus.ninekey.ui.icons.NineKeyIcons
 import com.rkexus.ninekey.ui.theme.NineKeyOverline
 import kotlin.math.roundToInt
@@ -128,6 +129,7 @@ fun GameSettingsSheet(
                 onClose = close,
                 onPreset = viewModel::applyPreset,
                 onScaling = viewModel::setScaling,
+                onScreenSize = viewModel::setScreenSize,
                 onFilter = viewModel::setFilter,
                 onVibration = viewModel::setVibration,
                 onShowFrameRate = viewModel::setShowFrameRate,
@@ -140,7 +142,7 @@ fun GameSettingsSheet(
     }
 }
 
-private enum class Page { Main, Filter, Scaling, Hd, Skin }
+private enum class Page { Main, Filter, Scaling, Size, Hd, Skin }
 
 @Composable
 fun GameSettingsContent(
@@ -150,6 +152,7 @@ fun GameSettingsContent(
     onClose: () -> Unit,
     onPreset: (Preset) -> Unit,
     onScaling: (Scaling) -> Unit,
+    onScreenSize: (ScreenSize) -> Unit,
     onFilter: (Filter) -> Unit,
     onVibration: (Boolean) -> Unit,
     onShowFrameRate: (Boolean) -> Unit,
@@ -182,6 +185,7 @@ fun GameSettingsContent(
                     title, settings, aiModels, onClose, onPreset,
                     onOpenFilter = { page = Page.Filter },
                     onOpenScaling = { page = Page.Scaling },
+                    onOpenSize = { page = Page.Size },
                     onVibration = onVibration,
                     onShowFrameRate = onShowFrameRate,
                     onInternet = onInternet,
@@ -238,6 +242,24 @@ fun GameSettingsContent(
                     onBack = { page = Page.Main },
                     onSelect = { onScaling(it); page = Page.Main },
                 )
+                Page.Size -> ChoicePage(
+                    title = "Screen size",
+                    options = settings.screenSizes.map { size ->
+                        Choice(
+                            size.label,
+                            when {
+                                size.landscape -> "Wide: the game turns to landscape"
+                                size.width == 240 && size.height == 320 -> "The usual size for old games"
+                                size.width == size.height -> "Square"
+                                else -> "Tall"
+                            },
+                        ) to size
+                    },
+                    selected = settings.screenSize,
+                    onBack = { page = Page.Main },
+                    onSelect = { onScreenSize(it); page = Page.Main },
+                    footnote = "Pick the size the game was made for. The picture is fitted to your screen again. Changes apply the next time the game starts.",
+                )
                 Page.Hd -> ChoicePage(
                     title = "HD graphics",
                     options = listOf(
@@ -266,7 +288,7 @@ fun GameSettingsContent(
                     options = PhoneSkin.entries.map { skin ->
                         Choice(
                             skin.label,
-                            if (skin.isOn) "A ${skin.label.lowercase()} handset around the game" else "Just the game and the NineKey keypad",
+                            if (skin.isOn) "${skin.label.lowercase().let { if (it.first() in "aeiou") "An" else "A" }} ${skin.label.lowercase()} handset around the game" else "Just the game and the NineKey keypad",
                             trailing = { PhoneSkinSwatch(skin) },
                         ) to skin
                     },
@@ -289,6 +311,7 @@ private fun MainPage(
     onPreset: (Preset) -> Unit,
     onOpenFilter: () -> Unit,
     onOpenScaling: () -> Unit,
+    onOpenSize: () -> Unit,
     onVibration: (Boolean) -> Unit,
     onShowFrameRate: (Boolean) -> Unit,
     onInternet: (Boolean) -> Unit,
@@ -321,6 +344,7 @@ private fun MainPage(
         Column(Modifier.padding(vertical = 4.dp)) {
             SettingRow(NineKeyIcons.Grid, "Screen filter", filterLabel(settings), onClick = onOpenFilter)
             SettingRow(NineKeyIcons.Screen, "Scaling", scalingLabel(settings), onClick = onOpenScaling)
+            SettingRow(NineKeyIcons.Resize, "Screen size", settings.screenSize.label, onClick = onOpenSize)
             SettingRow(NineKeyIcons.Sparkle, "HD graphics", hdLabel(settings.hdGraphics, aiModels), onClick = onOpenHd)
             SettingRow(NineKeyIcons.Phone, "Phone skin", settings.phoneSkin.label, onClick = onOpenSkin)
             SettingRow(NineKeyIcons.Music, "Music", "Coming soon", onClick = null)

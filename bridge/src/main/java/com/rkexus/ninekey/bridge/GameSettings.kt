@@ -53,6 +53,14 @@ enum class Scaling {
     OriginalSize,
 }
 
+/** The size of the screen a game draws on, in the game's own pixels (what old phones called their resolution). */
+data class ScreenSize(val width: Int, val height: Int) {
+    /** Wider than tall: the game is turned to landscape. */
+    val landscape: Boolean get() = width > height
+
+    val label: String get() = "$width × $height"
+}
+
 /** A game's settings as NineKey shows them in the settings sheet. */
 data class GameSettings(
     val preset: Preset,
@@ -78,4 +86,8 @@ data class GameSettings(
     val autoPicks: Preset,
     /** The game runs with compatibility mode's safe settings (shown as [Preset.Custom]). */
     val compatibilityMode: Boolean = false,
+    /** The screen size the game draws on. It takes effect when the game next starts. */
+    val screenSize: ScreenSize = ScreenSize(240, 320),
+    /** The sizes to pick from: the old phone sizes and three taken from this phone's screen, plus the current one. */
+    val screenSizes: List<ScreenSize> = emptyList(),
 )

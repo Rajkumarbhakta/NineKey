@@ -376,6 +376,7 @@ internal class CoreBridge @Inject constructor(
             profile.parallelRedrawScreen = false
             profile.screenWidth = DEFAULT_WIDTH
             profile.screenHeight = DEFAULT_HEIGHT
+            if (profile.orientation == LANDSCAPE_ORIENTATION) profile.orientation = 0
             // Same picture as before, but software drawing can't run the shader filters.
             val fit = screenFit(profile)
             val look = profile.look()
@@ -430,9 +431,15 @@ internal class CoreBridge @Inject constructor(
         hdGraphics: HdGraphics?,
         internet: Boolean?,
         phoneSkin: PhoneSkin?,
+        screenSize: ScreenSize?,
     ) {
+        val meta = metaDao.get(key)
+        val app = withContext(Dispatchers.IO) { currentAppSettings() }
         withContext(Dispatchers.IO) {
+            // A game that was never opened has no config yet: it has no look of its own to keep.
+            val fresh = appDir(key).isDirectory && ProfilesManager.loadConfig(configDir(key)) == null
             val profile = loadOrCreateProfile(key) ?: return@withContext
+            if (screenSize != null) resize(profile, screenSize, meta, app, fresh)
             if (scaling != null || filter != null) {
                 val current = profile.look()
                 val fit = screenFit(profile)
@@ -456,6 +463,40 @@ internal class CoreBridge @Inject constructor(
     }
 
     /**
+     * Gives the game a new screen size and fits its picture settings to it again: a game that
+     * follows a preset keeps following it, one that was changed by hand keeps its scaling and
+     * filter (a whole-number scale is worked out again for the new size).
+     */
+    private fun resize(profile: ProfileModel, size: ScreenSize, meta: GameMeta?, app: AppSettings, fresh: Boolean) {
+        val oldLook = profile.look()
+        val stored = storedPreset(meta)?.takeIf { it != Preset.Custom }
+        val followedPreset = when {
+            meta?.lookTuned != true && (fresh || oldLook == lookFor(stored ?: Preset.Auto, profile)) -> app.defaultPreset
+            stored != null && oldLook == lookFor(stored, profile) -> stored
+            else -> null
+        }
+        profile.screenWidth = size.width
+        profile.screenHeight = size.height
+        // A landscape size needs a landscape screen; going back lets the phone's own rotation decide again.
+        if (size.landscape) profile.orientation = LANDSCAPE_ORIENTATION
+        else if (profile.orientation == LANDSCAPE_ORIENTATION) profile.orientation = 0
+        val fit = screenFit(profile)
+        val newLook = followedPreset?.let { lookFor(it, profile) } ?: Look.of(oldLook.scaling, oldLook.filter, fit)
+        profile.applyLook(newLook, fit)
+    }
+
+    /** The screen sizes to pick from, with [current] kept in the list even when it is a custom one. */
+    private fun screenSizes(current: ScreenSize): List<ScreenSize> {
+        val (short, long) = displaySizePx()
+        val sizes = FIXED_SCREEN_SIZES + listOf(
+            ScreenSize(short, short * 4 / 3),
+            ScreenSize(short, short * 3 / 4),
+            ScreenSize(short, long),
+        ) + current
+        return sizes.distinct().sortedWith(compareBy({ it.width }, { it.height }))
+    }
+
+    /**
      * The game's settings as the sheet shows them. A game that follows App settings shows what
      * it will get on its next start: the default preset and the default vibration.
      */
@@ -464,6 +505,10 @@ internal class CoreBridge @Inject constructor(
         val profile = existing ?: newProfile(key)
         val fit = screenFit(profile)
         val look = profile.look()
+        val currentSize = ScreenSize(
+            profile.screenWidth.takeIf { it > 0 } ?: DEFAULT_WIDTH,
+            profile.screenHeight.takeIf { it > 0 } ?: DEFAULT_HEIGHT,
+        )
         val stored = storedPreset(meta)
         val followsDefault = meta?.lookTuned != true &&
             (existing == null || look == lookFor(stored ?: Preset.Auto, profile))
@@ -490,13 +535,16 @@ internal class CoreBridge @Inject constructor(
             fitScale = fit.fitScale,
             autoPicks = fit.autoPicks,
             compatibilityMode = compatibility,
+            screenSize = currentSize,
+            screenSizes = screenSizes(currentSize),
         )
     }
 
     /** The picture settings a preset stands for, for this game on this phone. */
     private fun lookFor(preset: Preset, profile: ProfileModel): Look {
         val fit = screenFit(profile)
-        val smooth = if (profile.canRunShaders()) Filter.Xbr else Filter.Smoothing
+        // xBR makes a picture bigger; when the game's screen is bigger than the phone's it is shrunk, softly.
+        val smooth = if (profile.canRunShaders() && fit.fitScale >= 1f) Filter.Xbr else Filter.Smoothing
         return when (if (preset == Preset.Auto) fit.autoPicks else preset) {
             Preset.Sharp -> Look.of(Scaling.WholeNumber, Filter.None, fit)
             Preset.Smooth -> Look.of(Scaling.Fit, smooth, fit)
@@ -513,7 +561,7 @@ internal class CoreBridge @Inject constructor(
         val fit = minOf(dw.toFloat() / w, dh.toFloat() / h)
         val whole = fit.toInt().coerceAtLeast(1)
         // "Fills most of the screen": the whole-number picture is at least 80% of the fitted one.
-        val autoPicks = if (whole / fit >= AUTO_SHARP_MIN_FILL) Preset.Sharp else Preset.Smooth
+        val autoPicks = if (fit >= 1f && whole / fit >= AUTO_SHARP_MIN_FILL) Preset.Sharp else Preset.Smooth
         return ScreenFit(whole, fit, autoPicks)
     }
 
@@ -619,6 +667,16 @@ internal class CoreBridge @Inject constructor(
         const val DEFAULT_HEIGHT = 320
 
         const val AUTO_SHARP_MIN_FILL = 0.8f
+
+        /** The core's orientation setting that locks the game to landscape. */
+        const val LANDSCAPE_ORIENTATION = 3
+
+        /** The screen sizes of the old phones, as the core lists them (plus 176 × 208, the other common one). */
+        val FIXED_SCREEN_SIZES = listOf(
+            ScreenSize(128, 128), ScreenSize(128, 160), ScreenSize(132, 176), ScreenSize(176, 208),
+            ScreenSize(176, 220), ScreenSize(240, 320), ScreenSize(352, 416), ScreenSize(640, 360),
+            ScreenSize(800, 480),
+        )
     }
 }
 
@@ -630,8 +688,21 @@ private data class ScreenFit(val wholeScale: Int, val fitScale: Float, val autoP
  */
 private data class Look(val scaling: Scaling, val filter: Filter, val wholeScale: Int) {
     companion object {
-        fun of(scaling: Scaling, filter: Filter, fit: ScreenFit) =
-            Look(scaling, filter, if (scaling == Scaling.WholeNumber) fit.wholeScale else 0)
+        /**
+         * A whole-number scale needs the picture to fit at least once; a game screen bigger than
+         * the phone's is fitted (shrunk) instead.
+         */
+        fun of(scaling: Scaling, filter: Filter, fit: ScreenFit): Look {
+            val shrinks = fit.fitScale < 1f
+            val actual = when {
+                scaling != Scaling.WholeNumber -> scaling
+                shrinks -> Scaling.Fit
+                // A whole-number scale of 1 is the game's own size; the config stores both the same way.
+                fit.wholeScale <= 1 -> Scaling.OriginalSize
+                else -> scaling
+            }
+            return Look(actual, filter, if (actual == Scaling.WholeNumber) fit.wholeScale else 0)
+        }
     }
 }
 

@@ -189,7 +189,7 @@ private fun SettingsContent(
                 onClick = { onOpenDialog(SettingsDialog.DefaultPreset) },
             )
             SwitchRow(
-                NineKeyIcons.Grid,
+                NineKeyIcons.Palette,
                 "Dynamic colour",
                 if (supportsDynamicColor) "Use your wallpaper colours" else "Needs Android 12 or newer",
                 checked = settings.dynamicColor && supportsDynamicColor,

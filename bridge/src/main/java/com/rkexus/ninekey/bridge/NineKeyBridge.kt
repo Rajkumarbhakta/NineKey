@@ -130,6 +130,11 @@ interface NineKeyBridge {
         hdGraphics: HdGraphics? = null,
         internet: Boolean? = null,
         phoneSkin: PhoneSkin? = null,
+        /**
+         * The screen the game draws on. The picture settings are fitted to it again (a preset stays
+         * a preset), and a landscape size turns the game to landscape. Applies when the game next starts.
+         */
+        screenSize: ScreenSize? = null,
     )
 
     /**

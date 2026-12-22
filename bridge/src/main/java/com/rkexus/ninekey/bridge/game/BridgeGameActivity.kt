@@ -80,6 +80,12 @@ abstract class BridgeGameActivity : NineKeyMicroActivity() {
         applyBarColours()
         keepCoreOverlayOnGame()
         applyMenuStrip()
+        // The core's toolbar (its game-commands overflow menu) is replaced by NineKey's own menu: TalkBack skips it.
+        binding?.toolbar?.let {
+            it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            // Never drawn anyway; fully transparent it also leaves the accessibility tree for tools that list unimportant views.
+            it.alpha = 0f
+        }
     }
 
     /**

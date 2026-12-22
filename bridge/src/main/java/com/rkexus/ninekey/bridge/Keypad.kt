@@ -119,9 +119,15 @@ data class KeyPlacement(
     val heightDp: Float get() = key.baseHeightDp * scale
 
     /** The same key with its centre at ([cx], [cy]) in a [width] × [height] dp area. */
-    fun movedTo(cx: Float, cy: Float, width: Float, height: Float): KeyPlacement {
-        val right = cx > width / 2
-        val bottom = cy > height / 2
+    fun movedTo(
+        cx: Float,
+        cy: Float,
+        width: Float,
+        height: Float,
+        /** Which edges the position is kept from. A group of keys passes the same for all, so a screen of another size moves them together. */
+        right: Boolean = cx > width / 2,
+        bottom: Boolean = cy > height / 2,
+    ): KeyPlacement {
         return copy(
             x = if (right) width - cx else cx,
             fromRight = right,

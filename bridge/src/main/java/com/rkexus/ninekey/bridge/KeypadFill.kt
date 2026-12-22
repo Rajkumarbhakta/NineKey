@@ -1,6 +1,8 @@
 package com.rkexus.ninekey.bridge
 
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /**
  * "Fill the screen" in portrait: a keypad that shows only the D-pad or only the number pad has
@@ -27,6 +29,9 @@ private const val DPAD_ONLY_NUMBER_SCALE = 1.15f
 
 /** Space between the extra keys in their row. */
 private const val EXTRA_GAP_DP = 16f
+
+/** Air between a soft key and the D-pad's disc. */
+private const val SOFT_KEY_GAP_DP = 4f
 
 /** Where the soft keys sit from the side edges (as in the built-in layouts). */
 private const val SOFT_KEY_X_DP = 68f
@@ -165,10 +170,16 @@ private fun KeypadLayout.bothPadsArranged(areaW: Float, areaH: Float, freeTop: F
     )
     // The soft keys sit in the free corners beside the disc, level with its upper part.
     keysInUse.filter { it.key.group == KeyGroup.SoftKeys }.forEach { soft ->
+        val y = contentTop + soft.heightDp / 2 + side * 0.12f
+        // The disc is round: at the key's lower edge it is already close to the side, so a wide key
+        // (high contrast, a big key size) is moved out until it clears the disc.
+        val dy = max(0f, contentTop + side / 2 - (y + soft.heightDp / 2))
+        val discHalfWidth = sqrt(max(0f, (side / 2) * (side / 2) - dy * dy))
+        val clearX = areaW / 2 - discHalfWidth - SOFT_KEY_GAP_DP - soft.widthDp / 2
         placed[soft.key] = soft.copy(
-            x = SOFT_KEY_X_DP,
+            x = min(SOFT_KEY_X_DP, clearX).coerceAtLeast(soft.widthDp / 2),
             fromRight = soft.key == KeypadKey.SoftRight,
-            y = contentTop + soft.heightDp / 2 + side * 0.12f,
+            y = y,
             fromBottom = false,
         )
     }
@@ -203,7 +214,9 @@ fun portraitPictureBottomDp(
         gameW <= 0 || gameH <= 0 -> 0f
         scaling == Scaling.WholeNumber && wholeScale > 0 ->
             gameH * (if (fitToRoom) wholeScaleThatFits(wholeScale, areaW * density, room * density, gameW, gameH) else wholeScale) / density
-        scaling == Scaling.OriginalSize -> gameH / density
+        // The game's own size, unless it doesn't fit (a screen as big as the phone's): then it is shrunk like a fitted one.
+        scaling == Scaling.OriginalSize && gameH / density <= room && gameW / density <= areaW -> gameH / density
+        scaling == Scaling.OriginalSize -> min(areaW * gameH / gameW, room)
         // Fit, and Stretch (which covers everything, so the fitted size is the best guess).
         else -> min(areaW * gameH / gameW, room)
     }
@@ -232,7 +245,8 @@ fun portraitPictureWidthDp(
     val width = when {
         scaling == Scaling.WholeNumber && wholeScale > 0 ->
             gameW * (if (fitToRoom) wholeScaleThatFits(wholeScale, areaW * density, room * density, gameW, gameH) else wholeScale) / density
-        scaling == Scaling.OriginalSize -> gameW / density
+        scaling == Scaling.OriginalSize && gameH / density <= room && gameW / density <= areaW -> gameW / density
+        scaling == Scaling.OriginalSize -> min(areaW, room * gameW / gameH)
         scaling == Scaling.Stretch -> areaW
         else -> min(areaW, room * gameW / gameH)
     }
@@ -268,7 +282,8 @@ fun KeypadLayout.portraitRoomToKeepDp(
     fitToRoom: Boolean = false,
     stackBoth: Boolean = false,
 ): Float {
-    val shrinks = scaling == Scaling.Fit || (scaling == Scaling.WholeNumber && wholeScale > 1)
+    // Original size counts too: it only shrinks when the game's screen is bigger than the room.
+    val shrinks = scaling == Scaling.Fit || scaling == Scaling.OriginalSize || (scaling == Scaling.WholeNumber && wholeScale > 1)
     if (!fillsFreeArea(stackBoth) || !shrinks || gameW <= 0 || gameH <= 0) return 0f
     // The extra keys on screen take a row of their own above the pad.
     val extraRow = keysInUse.filter { it.key.group == KeyGroup.Extra && !it.hidden }

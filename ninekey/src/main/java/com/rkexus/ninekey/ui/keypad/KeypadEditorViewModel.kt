@@ -200,11 +200,15 @@ class KeypadEditorViewModel @AssistedInject constructor(
         }
         mx = mx.coerceIn(-box.left, width - box.right)
         my = my.coerceIn(-box.top, height - box.bottom)
+        // One anchor for the whole group: keys split between top and bottom (or left and right) would
+        // drift apart, and squash together, on a screen of another size.
+        val right = (box.left + box.right) / 2 + mx > width / 2
+        val bottom = (box.top + box.bottom) / 2 + my > height / 2
         change { l ->
             l.copy(keys = l.keys.map { key ->
                 val start = base.firstOrNull { it.key == key.key } ?: return@map key
                 val (cx, cy) = start.centerIn(width, height)
-                start.movedTo(cx + mx, cy + my, width, height)
+                start.movedTo(cx + mx, cy + my, width, height, right, bottom)
             })
         }
     }
@@ -226,6 +230,8 @@ class KeypadEditorViewModel @AssistedInject constructor(
         val halfH = (box.bottom - box.top) / 2 * factor
         val shiftX = (halfW - centreX).coerceAtLeast(0f) - (centreX + halfW - width).coerceAtLeast(0f)
         val shiftY = (halfH - centreY).coerceAtLeast(0f) - (centreY + halfH - height).coerceAtLeast(0f)
+        val right = centreX + shiftX > width / 2
+        val bottom = centreY + shiftY > height / 2
         change { l ->
             l.copy(keys = l.keys.map { key ->
                 if (key.key.group != group) return@map key
@@ -235,6 +241,8 @@ class KeypadEditorViewModel @AssistedInject constructor(
                     centreY + (cy - centreY) * factor + shiftY,
                     width,
                     height,
+                    right,
+                    bottom,
                 )
             })
         }

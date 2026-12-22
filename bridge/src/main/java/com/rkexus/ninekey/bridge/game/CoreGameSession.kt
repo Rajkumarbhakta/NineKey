@@ -284,6 +284,14 @@ internal class CoreGameSession(
         val container = activity.binding?.displayableContainer ?: return
         val blocked = container.descendantFocusability == ViewGroup.FOCUS_BLOCK_DESCENDANTS
         if (focusable == !blocked) return
+        // Under NineKey's sheet the core's screen is hidden from TalkBack too, or every control would be read twice.
+        container.importantForAccessibility = if (focusable) {
+            View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        } else {
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        // Covered by the sheet's opaque layer anyway; fully transparent it isn't "visible to the user" for any accessibility service.
+        container.alpha = if (focusable) 1f else 0f
         if (focusable) {
             container.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
             if (activity.current is Canvas) gameSurface()?.requestFocus()
@@ -423,7 +431,7 @@ internal class CoreGameSession(
         var ratio = profile.screenScaleRatio
         val screen = _gameScreen.value
         val frame = activity.binding?.displayableContainer?.parent as? View
-        if (profile.screenScaleType == 0 && ratio > 100 && (roomBelowGameDp > 0f || roomAboveGameDp > 0f || roomAsideGameDp > 0f || skinBelowGameDp > 0f) && screen != null && frame != null) {
+        if (profile.screenScaleType == 0 && ratio >= 100 && (roomBelowGameDp > 0f || roomAboveGameDp > 0f || roomAsideGameDp > 0f || skinBelowGameDp > 0f) && screen != null && frame != null) {
             val density = activity.resources.displayMetrics.density
             val portrait = activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
             // The picture also keeps clear of the system bars and the camera cut-out, which the frame may not pad for.
@@ -437,7 +445,12 @@ internal class CoreGameSession(
             val roomW = (frame.width - frame.paddingLeft - frame.paddingRight - extraL - extraR) - 2 * roomAsideGameDp * density
             val roomH = frame.height - frame.paddingTop - frame.paddingBottom - extraT - extraB -
                 ((if (portrait) PORTRAIT_MENU_STRIP_DP else 0) + roomAboveGameDp + roomBelowGameDp + skinBelowGameDp) * density
-            ratio = wholeScaleThatFits(ratio / 100, roomW, roomH, screen.width, screen.height) * 100
+            if (kotlin.math.min(roomW / screen.width, roomH / screen.height) < 1f) {
+                // Not even the game's own size fits above the keypad (a screen as big as the phone's): shrink it to fit.
+                Canvas.setScale(profile.screenGravity, 1, 100)
+                return
+            }
+            if (ratio > 100) ratio = wholeScaleThatFits(ratio / 100, roomW, roomH, screen.width, screen.height) * 100
         }
         Canvas.setScale(profile.screenGravity, profile.screenScaleType, ratio)
     }

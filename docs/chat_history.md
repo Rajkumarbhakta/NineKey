@@ -1278,3 +1278,105 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 
 ### Merged master into spike/ai-upscale (2026-12-19)
 `master` (upstream J2ME Loader sync, 18 commits: Kotlin-DSL build with a version catalog, folders in the app list, backup and DB changes, MMAPI content-type filter, newer ffmpeg 6.1.LTS) merged into the branch. Source files merged by themselves; the Gradle files needed hand work: `app/build.gradle` and `build.gradle` were deleted upstream, so NineKey's changes were ported to `app/build.gradle.kts` (emulator core as a library, no signing or app id, VERSION_NAME build field, `consumerProguardFiles`, no `targetSdk`) and `build.gradle.kts` (our plugins and the `extra` SDK values that :bridge and :ninekey read), `settings.gradle.kts` (name NineKey, :bridge and :ninekey), and the catalog's `minSdk` is 26. Upstream's `ffmpeg-kit` 6.1.LTS is now used. **Checked (emulator):** full debug build, library opens with the old data, Sonic plays; no crash. **Phone (R9ZY30X6A8H):** merged build installed over the old one; Sonic plays and takes key presses, pause menu opens, library shows all 19 games, Asphalt 6 starts; no crash. **Not checked:** upstream's new app-list folders and backup changes are in the core only and are not used by NineKey's UI.
+
+## 2026-12-19 — Session 7: Docs read
+
+- **Rajkumar:** "read docs". Read the Product Plan in full and the chat history from Session 4 to the end (Session 1–3 headings only). Checked the design file only by size (8 MB bundle) and title, since its 17 screens are written up in Session 1.
+- **Repo state:** branch `spike/ai-upscale`, master merged in; only untracked files are `.DS_Store`s, `gradle/gradle-daemon-jvm.properties` and `ninekey/release/` (build outputs).
+- Nothing built or changed apart from this entry.
+
+### Complete testing: the "not checked" list (Session 7, 2026-12-19)
+**Rajkumar:** "complete testing". I took it as the items earlier sessions listed as not tested, and ran them on the emulator NineKey_Test_API36 (current build, built with `-Pksp.incremental=false`). The phone R9ZY30X6A8H was left alone (it wasn't asked for; see questions below). No code changed.
+
+**Passed**
+- **Software graphics + LCD/CRT:** Calm Test set to `GraphicsMode` 0 (config backed up and put back): xBR, ScaleFX, LCD and CRT rows are greyed with "Needs the OpenGL graphics mode…", tapping them changes nothing, None stays selected.
+- **Ocean skin (new shape), portrait and landscape:** handset, grille, frame and keys in its colours, picture exactly in its window.
+- **`*` and `#` reach the game** (key codes 42 and 35, once each) in portrait with a skin and in landscape.
+- **Call and End in landscape:** shown in the editor, then in the game (Call -10, End -11).
+- **Keypad editor in landscape:** Whole pad moves all twelve keys, the Size slider works (70 %), Single keys, Reset layout restores the default (extra keys hidden again).
+- **Alert sheet over a skin** (portrait and landscape): the sheet works, OK closes it and the handset returns.
+- **High-contrast keypad with a skin:** black keys with white outlines, readable on Ocean.
+- **CRT on Asphalt 6** (pseudo-3D race, whole race scene): scanlines drawn, no crash. No real M3G 3D game is on the emulator (Orbit Test only checks a missing 3D class), so true 3D is still untested.
+- logcat: no crash or ANR during the whole pass.
+
+**Found (not fixed)**
+1. **TalkBack reads the game's form twice.** With TalkBack's accessibility tree, the old core screen is still there under NineKey's sheet (its own `SAVE`, `BACK`, `More options`, `Password` field at the same place). Needs `importantForAccessibility=no` on the hidden core screen.
+2. **Sheet slider has no label:** the Volume slider in the game form is a bare `SeekBar` (no name or value for TalkBack; "Volume" and "6 / 10" are separate texts).
+3. **The handset disappears while a game-screen sheet is open** (alert or form): the dimmed game picture jumps to a wider, un-skinned position behind the sheet, and the handset returns after OK (about 6 px higher than before). Is that wanted?
+4. **Number pad rows overlapped once in the game** after Whole pad drag + 70 % size in landscape (rows 1 and 2 ran into each other, key 1 only 52 px tall in the layout, while the editor preview showed even rows). Not reproduced after moving the pad again, so cause unknown.
+5. **Portrait editor with a skin:** the Whole pad outline and the Call/End/A/B outlines are drawn on the player's own positions, not the arranged handset layout, so they overlap the D-pad and number keys in the preview.
+6. Small: the skin list says "A ocean handset" (should be "An ocean"); the Left soft pill touches the D-pad disc with high contrast on; the editor's number pad selection box runs a few px past the preview frame at the bottom; the "Dynamic colour" row uses the same grid icon as "Screen filter".
+
+**Cleaned up:** FormTest skin Off, high contrast off, TalkBack off (settings deleted), rotation back to automatic, Asphalt 6 reset to Auto, FormTest keypad reset, test files removed.
+
+**Still not tested:** a real M3G / Mascot Capsule 3D game; TalkBack by actually swiping through (adb swipes don't drive it, so only its accessibility tree was read); the phone (landscape, skins, filters); the editor "Whole pad" in portrait Both without a skin.
+
+### Fixes from the test pass, then phone testing (Session 7, 2026-12-19)
+**Rajkumar:** "fix, yes use the phone". Fixed problems 1, 2, 3, 4 and the small items (5) from the list above, built (`./gradlew :ninekey:assembleDebug -Pksp.incremental=false`), checked on the emulator, then installed on the phone R9ZY30X6A8H. **Nothing is committed.**
+
+**Fixed**
+- **1. TalkBack saw the form twice.** While a game screen is shown as a NineKey sheet, the core's old screen is now `IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS` and fully transparent (`CoreGameSession.coreScreenFocusable`), and the core's toolbar (its overflow "More options") is hidden the same way (`BridgeGameActivity.onCreate`). Re-read the accessibility tree on the Options form: every control once, no `More options`. (`android layout` also lists "not important" views, so the transparency is what makes it show clean there. Real TalkBack was not swiped through.)
+- **2. Sheet slider and gauge** now have a name (the item's label) and a value ("6 of 10"); the sheet announces its title as a pane title (`GameFormSheet`).
+- **3. Handset stays behind a game sheet.** `GameOverlay` keeps the skin's frame (`SkinFrame`) while a sheet is open and draws the handset with the dimmed picture inside its window under the sheet, instead of the wider un-skinned backdrop. Checked in portrait and landscape (alert over Ocean). Without a skin the old padded backdrop is used. The "6 px higher after OK" was not measured again. In landscape with the number pad moved into the picture window the dimmed backdrop is a bit wider than the live picture (the live picture narrows to stay clear of the keys).
+- **4. Number pad rows overlapping (reproduced and fixed).** Cause: a key's position is stored from its nearest edge; a group straddling the screen's middle line had some keys kept from the top and others from the bottom, so a game area a few dp shorter than the editor's squashed rows 1–2 together (the editor itself looked fine). Whole pad drag and size now keep every key of the group from the same edges (`KeyPlacement.movedTo(..., right, bottom)`, `KeypadEditorViewModel.dragGroup` and `setGroupScale`). Checked: reset, pad dragged across the middle, 80 % size, rows even in the game. Layouts already saved with split anchors stay as they were until the pad is moved or reset.
+- **5. Small items:** "An ocean handset"; soft keys now move out until they clear the D-pad disc (`KeypadFill`, also with high contrast); the editor shows no Whole pad outline while the keys are arranged by the app (skin or filled pad); "Dynamic colour" has its own palette icon (`NineKeyIcons.Palette`). Not changed: the number pad selection box a few px past the preview frame.
+
+**Phone (R9ZY30X6A8H, 720×1600), debug build installed over the old one, no crash or ANR in logcat**
+- **Asphalt 6 (Gameloft race, user's own preset "Custom" = ScaleFX):** LCD on the title and a Time Attack race (fine grid visible), CRT on the race and its pause menu (scanlines), then back to ScaleFX; Ocean skin in portrait (handset, picture in its window, both keys) and in landscape (soft keys and D-pad left, number pad right, picture centred); skin set back to Off.
+- **N.O.V.A. Legacy** (Auto preset, D-pad + number pad): sound prompt, intro and first scene play and take taps. **Fear Island** (NET Lizard) title screen draws. Both are 2D, so there was still **no real M3G / Mascot Capsule 3D game** on either device; Asphalt 6 here is drawn as flat sprites.
+- Put back: Asphalt 6 filter ScaleFX, skin Off; phone `user_rotation` 0 and `accelerometer_rotation` 0 (it was 0 and the system flipped it to 1 once; set back); the app force-stopped; the Clearbox app in front.
+- Emulator put back too: FormTest skin Off, landscape keypad reset, high contrast off, rotation automatic, `/sdcard/ui.xml` removed.
+
+**Still not tested:** a real 3D (M3G / Mascot Capsule) game; TalkBack by swiping; the measured "6 px" shift after a sheet closes on a skin; the phone's number pad "Whole pad" drag on the phone itself (checked on the emulator).
+
+### Screen sizes: every old phone size fits like 240×320 (Session 7, 2026-12-19)
+**Rajkumar:** a game of another size (e.g. 176×208) doesn't fit the screen the way 240×320 does; test 128×128, 128×160, 132×176, 176×220, 240×320, 352×416, 640×360, 800×480, 1264×948, 1264×1685, 1264×2780 (the core's size presets) so they all fit.
+
+**Cause.** NineKey had no way to give a game a screen size (every game got the core's default 240×320), and the picture scale was only worked out for that size. Setting a size by hand in the config left the old 4× scale, so a 176×208 picture sat small at the top. The last three sizes in the core's list are taken from the phone's own screen (width × width·4/3, width × width·3/4, width × height); on the emulator they are 1080×1440, 1080×810 and 1080×2400 (on the phone 720×960, 720×540, 720×1600).
+
+**Done**
+- **Game settings › Screen size** (new row, `NineKeyIcons.Resize`): the core's sizes (plus 176×208), the three from this phone's screen, and the game's current size if it is a custom one. Applies when the game next starts (footnote says so). Bridge: `ScreenSize`, `GameSettings.screenSize/screenSizes`, `changeSettings(screenSize = …)`.
+- **Picture re-fitted on every size change** (`CoreBridge.resize`): a game that follows a preset keeps following it (Auto picks Sharp or Smooth again for the new size); one tuned by hand keeps its scaling and filter, with the whole-number scale worked out again.
+- **Landscape sizes (width > height) turn the game to landscape** (core orientation 3); going back to a tall size lets the phone's rotation decide again. Compatibility mode (240×320) also clears it.
+- **Screens bigger than the phone** (fit below 1×): a whole-number scale becomes Fit, Auto picks Smooth, and Smooth uses plain smoothing instead of xBR (which makes pictures bigger). "Whole-number 1×" is now the same look as "Original size" (the config stores both alike), so a game at 1× follows its preset to the next size.
+- **A picture as big as the phone's screen shrinks to fit** instead of running under the keypad when a skin or a filled pad needs room (`portraitPictureBottomDp/WidthDp`, `portraitRoomToKeepDp`, `CoreGameSession.applyScale`). In the normal Both layout without a skin a phone-sized picture still sits under the keys, as in the core.
+- "Square" shown for 128×128 in the list.
+
+**Checked (emulator, 1080×2400, FormTest, Auto, no skin; picture fills the width or the height as for 240×320):** 128×128 8×, 128×160 8×, 132×176 8×, 176×208 6×, 176×220 6×, 240×320 4× (unchanged), 352×416 3×, 1080×1440 and 1080×2400 at 1:1, 640×360 3× in landscape (full height), 800×480 2× in landscape, 1080×810 fitted in landscape. **With the Ocean skin (portrait):** 128×128, 176×208, 240×320, 352×416 inside the window; 1080×1440 and 1080×2400 shrunk into it (before the fix the 2400 one ran under the keys). No crash or ANR. FormTest put back to 240×320, Auto, skin Off.
+
+**Phone (R9ZY30X6A8H, 720×1600, Fear Island, Auto; unlocked by Rajkumar after it locked itself):** 128×128 5×, 176×208 4×, 240×320 3×, 352×416 2× (each fills the width or sits within the keypad room); 720×960 and 720×1600 at 1:1 (the virtual screen fills the phone); 640×360 turned the game to landscape at 2×. Fear Island only draws at 240×320, so on other sizes the game itself is cropped (smaller sizes) or sits in a corner of the bigger screen: that is the game, not the fit. 720×540 was not checked on the phone (the run did not reach it). Fear Island put back to 240×320, whole 3×, orientation default; rotation lock unchanged. Real downloaded games are still not sized automatically: the size has to be picked in the new row (the core has no reliable way to read it from a game).
+
+### A real 176×208 game: Ultimate Mortal Kombat 3 (Session 7, 2026-12-20)
+**Rajkumar** sent `UltimateMortalKombat3_s60v2-N70.jar` (EA, MIDP 2.0) with "176x208" to test the Screen size work on a real game.
+
+**Found and fixed.** A game that has never been opened has no config yet. Setting its screen size compared the core's default look (Fit) with Auto at 240×320, saw a mismatch, and kept Fit; the game was then counted as hand-tuned, so it showed "Fit to screen" and stopped following the Auto preset. `CoreBridge.changeSettings` now notes that the config is missing (`fresh`) and `resize` makes such a game follow the default preset. Re-imported to check: Auto now gives whole-number 6× at 176×208 (fills the emulator's width).
+
+**Checked**
+- Import through Import games and the system file picker on the emulator and the phone. (Opening the file with a `file://` link from adb failed with "couldn't be read as a game" because the app has no storage permission; that is the test route, not the importer. The picker route is what people use.)
+- Emulator: UMK3 at 176×208 on Auto: whole 6×, picture fills the width; the game runs through its Sound and Controls menus with the on-screen keys.
+- Phone (R9ZY30X6A8H): UMK3 was already in the library (never opened, no config), so the import said "1 game updated"; saves, settings and keypad kept. At 176×208 on Auto: whole 4× (704 of 720 px), fills the width; game runs. The phone's UMK3 stays at 176×208 as asked.
+- Emulator test copy of UMK3 removed and re-imported once to test the fresh case; it is still in the emulator's library at 176×208.
+
+**Not checked:** playing UMK3 into a fight (only menus); 720×540 and 800×480 on the phone; real TalkBack.
+
+**Follow-up (2026-12-20):** played UMK3 into a fight on the emulator (176×208, whole 6×): the arena fills the width, the D-pad and number keys reached the game (walked, hit, score 500, Kitana's bar dropped); no crash or ANR. Not played on the phone.
+
+### 3D check: which games use a 3D API, and TempleRush3 on the phone (Session 7, 2026-12-20)
+**Rajkumar** asked whether `FIFAWorldCupGermany2006_s40v3a-N6233.jar` is a 3D game, then to check the games on the phone.
+- **FIFA World Cup Germany 2006** (EA, MIDP 1.0): not 3D. Plain `Canvas` drawing, PNG sprites, tile map, sound; no M3G, Mascot Capsule or DoJa. Not imported. Its screen size is not in the manifest.
+- **The 19 games on the phone** (converted dex + res.jar scanned for `javax/microedition/m3g`, `com/mascotcapsule`, `com/nttdocomo` and `.m3g/.mbac/.mtra` files): only **TempleRush3 free** uses a 3D API (M3G: Graphics3D, Camera, Light, Material, Texture2D, VertexBuffer, IndexBuffer, TriangleStripArray, Transform). Asphalt 6 and N.O.V.A. Legacy use Gameloft's own software 3D on a plain canvas, so they say nothing about the 3D path.
+- **TempleRush3 free on the phone (R9ZY30X6A8H, 240×320, Auto: whole 3×):** menu fills the width; touch worked (the keypad keys did not move its menu); character select and a run drew the 3D scenes (textured perspective track, runner, chasing monster, lava and sky scenes, HUD); swipes on the picture steered the runner; with the xBR-lv2 shader on (Smooth tile) the game still drew and played; no crash or ANR. Game put back to Auto (whole 3×, no filter).
+- Not checked: the Mascot Capsule 3D path (no such game on hand); the game's sound; a long run; TempleRush3 on other screen sizes.
+
+### A game made for testing M3G 3D: "M3G Test" (Session 7, 2026-12-20)
+**Rajkumar** asked for a game to be created and tested (the 3D check of Asphalt 4: Elite Racing found no 3D API: Gameloft's own software 3D on a plain canvas, like Asphalt 6; not imported).
+- **Built** `M3gTest` (scratchpad `m3gtest/`, compiled with `javac --release 8` against the core's `javax.microedition` classes, packed as `M3gTest.jar`, MIDP 2.0 / CLDC 1.1): a spinning cube through M3G immediate mode: `Graphics3D` bind/clear/render, `Camera` (perspective), ambient + directional `Light`, `Material` with vertex colour tracking, `Texture2D` from a generated checker, `VertexBuffer`/`TriangleStripArray`, back-face culling. It prints "M3G OK frame N" plus `maxTextureDimension`, shows the last key code, and shows "M3G FAILED" with the error if M3G throws. The 5 key or a touch toggles texture/colour; left/right change the spin speed.
+- **Phone (R9ZY30X6A8H), imported through the picker, 240×320 Auto (whole 3×):** "M3G OK", frames kept counting (700+), `maxTextureDimension` 4096; cube lit, tinted per face, textured; key 50 and 53 reached the game; the 5 key switched texture to flat vertex colour (lighting visible); at 176×208 (whole 4×) the cube drew into the smaller viewport and filled the width; no crash or ANR. Test game removed from the phone and its jar deleted from Download; the phone is back to 19 games.
+- **Emulator (NineKey_Test_API36):** the same game gave a black picture and drove the emulator's graphics services (composer, allocator, SystemUI, the game process) to 80–100% CPU; screenshots timed out. Killing the game did not calm it; after `adb reboot` the guest has not finished booting (qemu ~200% CPU, `sys.boot_completed` empty) after 7 minutes. Cause not confirmed: most likely the emulator's GPU path with M3G, since the phone ran it fine, but a per-frame cost in the M3G path cannot be ruled out. Left alone for Rajkumar: M3G Test is still in the emulator's library and `Download/M3gTest.jar` is on its sdcard.
+- Not checked: Mascot Capsule 3D (no game for it, and this one is M3G only); sound; the emulator run.
+
+## 2026-12-22 — Session 8: Docs read
+
+- **Rajkumar:** "read @docs/". Read the Product Plan in full and the chat history headings plus the latest entries (Session 7: screen sizes, UMK3, 3D checks, M3G Test). Checked the design file only by size (8 MB bundle), since its 17 screens are written up in Session 1.
+- **Repo state:** branch `spike/ai-upscale`; uncommitted changes in the bridge (`CoreBridge`, `GameSettings`, `Keypad`, `KeypadFill`, `NineKeyBridge`, `BridgeGameActivity`, `CoreGameSession`), the game and settings UI (`GameFormSheet`, `GameOverlay`, `GameSettingsSheet`/`ViewModel`, `NineKeyIcons`, `KeypadEditor`/`ViewModel`, `SettingsScreen`) and this file.
+- Nothing built or changed apart from this entry.

@@ -10,6 +10,7 @@ import com.rkexus.ninekey.bridge.PhoneSkin
 import com.rkexus.ninekey.bridge.NineKeyBridge
 import com.rkexus.ninekey.bridge.Preset
 import com.rkexus.ninekey.bridge.Scaling
+import com.rkexus.ninekey.bridge.ScreenSize
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -65,6 +66,10 @@ class GameSettingsViewModel @AssistedInject constructor(
 
     fun setPhoneSkin(skin: PhoneSkin) {
         viewModelScope.launch { bridge.changeSettings(key, phoneSkin = skin) }
+    }
+
+    fun setScreenSize(size: ScreenSize) {
+        viewModelScope.launch { bridge.changeSettings(key, screenSize = size) }
     }
 
     fun setInternet(on: Boolean) {

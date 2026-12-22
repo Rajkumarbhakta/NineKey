@@ -60,7 +60,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -95,7 +98,8 @@ internal fun GameFormSheet(
     Surface(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier,
+        // TalkBack announces the sheet when it appears.
+        modifier = modifier.semantics { paneTitle = form.title ?: gameTitle },
     ) {
         Column(
             Modifier
@@ -380,12 +384,21 @@ private fun LevelItem(item: FormItem.Level, onAction: (FormAction) -> Unit) {
                     onValueChangeFinished = { dragging = false },
                     valueRange = 0f..max.toFloat(),
                     steps = if (max in 2..SLIDER_STEPS_MAX) max - 1 else 0,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // Its name and value for TalkBack (the label and "6 / 10" are separate texts).
+                        .semantics {
+                            item.label?.takeIf { it.isNotBlank() }?.let { contentDescription = it }
+                            stateDescription = "${item.value} of $max"
+                        },
                 )
             }
             else -> LinearWavyProgressIndicator(
                 progress = { if (max > 0) item.value.toFloat() / max else 0f },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().semantics {
+                    item.label?.takeIf { it.isNotBlank() }?.let { contentDescription = it }
+                    stateDescription = "${item.value} of $max"
+                },
             )
         }
     }

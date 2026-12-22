@@ -52,6 +52,12 @@ object NineKeyIcons {
     val HomeAdd = icon("HomeAdd", "M4 11l8-7 8 7M6 9.5V20h5M18 9.5V13M15 18h6M18 15v6")
 
     // Game settings sheet (design 07)
+    val Palette = icon(
+        "Palette",
+        "M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z",
+        circle(7.5f, 11f, 1f), circle(10f, 7f, 1f), circle(14.5f, 7f, 1f), filled = setOf(1, 2, 3),
+    )
+    val Resize = icon("Resize", "M4 9V4h5M4 4l6 6M20 15v5h-5M20 20l-6-6")
     val Grid = icon("Grid", "M4 4h16v16H4zM4 10h16M4 16h16M10 4v16M16 4v16")
     val Screen = icon("Screen", roundRect(3f, 6f, 18f, 12f, 2f))
     val Phone = icon("Phone", roundRect(6f, 3f, 12f, 18f, 2f))

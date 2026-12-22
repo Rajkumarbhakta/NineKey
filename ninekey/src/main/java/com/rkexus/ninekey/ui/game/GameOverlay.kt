@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -63,6 +64,7 @@ import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,6 +111,7 @@ import com.rkexus.ninekey.bridge.portraitPictureWidthDp
 import com.rkexus.ninekey.ui.keypad.Keypad
 import com.rkexus.ninekey.ui.keypad.LocalKeypadStyle
 import com.rkexus.ninekey.ui.skin.PhoneSkinBody
+import com.rkexus.ninekey.ui.skin.SkinArt
 import com.rkexus.ninekey.ui.skin.art
 import androidx.compose.runtime.CompositionLocalProvider
 import com.rkexus.ninekey.ui.keypad.KeypadEditor
@@ -119,6 +122,16 @@ import kotlinx.coroutines.launch
 
 private const val MENU_TIP_MS = 3_000L
 private const val MENU_BUTTON_HEIGHT_DP = 36
+/** Where the phone skin's handset and the picture's window are, in dp from the keypad area's corner. */
+private data class SkinFrame(
+    val art: SkinArt,
+    val bodyTop: Dp,
+    val pictureLeft: Dp,
+    val pictureRight: Dp,
+    val pictureTop: Dp,
+    val pictureBottom: Dp,
+)
+
 /** Keys sit this far in from the screen's sides and bottom while a phone skin is on, so they are inside the handset. */
 private const val SKIN_KEYS_INSET_DP = 14
 private const val SKIN_KEYS_BOTTOM_DP = 14
@@ -184,6 +197,7 @@ fun GameOverlay(
     val skinBelow = if (skinOn && landscape) SKIN_LAND_BELOW_DP.toFloat() else 0f
     LaunchedEffect(forehead, aside, skinBelow) { session.keepRoomAroundGame(forehead, aside, skinBelow) }
     val baseStyle = LocalKeypadStyle.current
+    var skinFrame by remember { mutableStateOf<SkinFrame?>(null) }
 
     CompositionLocalProvider(LocalKeypadStyle provides baseStyle.copy(skin = skinArt)) {
     Box(Modifier.fillMaxSize()) {
@@ -213,7 +227,7 @@ fun GameOverlay(
                 }
             }
             LaunchedEffect(room) { room?.let(session::keepRoomBelowGame) }
-            if (skinArt != null && started && keypadUsable && !editingKeypad) {
+            val frame = if (skinArt != null && started && !editingKeypad) {
                 gameScreen?.let { screen ->
                     val wholeScale = settings?.wholeScale ?: 0
                     // Room under the picture: what the pad needs (portrait) or the handset's chin (landscape).
@@ -225,7 +239,7 @@ fun GameOverlay(
                         pictureAreaW, maxHeight.value, pictureTop, screen.width, screen.height, scaling, wholeScale, density, kept, fitToRoom = true,
                     )
                     val left = aside + (pictureAreaW - width) / 2
-                    PhoneSkinBody(
+                    SkinFrame(
                         art = skinArt,
                         bodyTop = if (landscape) 6.dp else PORTRAIT_MENU_STRIP_DP.dp,
                         pictureLeft = left.dp,
@@ -234,7 +248,10 @@ fun GameOverlay(
                         pictureBottom = bottom.dp,
                     )
                 }
-            }
+            } else null
+            // The game's own screens (sheets) draw the same handset round the dimmed picture.
+            SideEffect { if (skinFrame != frame) skinFrame = frame }
+            if (keypadUsable) frame?.let { PhoneSkinBody(it.art, it.bodyTop, it.pictureLeft, it.pictureRight, it.pictureTop, it.pictureBottom) }
             if (started && keypadUsable && !editingKeypad) {
                 keypad?.let {
                     Keypad(
@@ -274,6 +291,7 @@ fun GameOverlay(
             GameFormLayer(
                 form = form,
                 backdrop = backdrop,
+                skin = skinFrame,
                 gameTitle = session.title,
                 pictureTop = if (landscape) forehead.dp else (PORTRAIT_MENU_STRIP_DP + forehead).dp,
                 onAction = session::formAction,
@@ -509,6 +527,7 @@ private fun AiArtChip(percent: Int, minutesLeft: Int?, modifier: Modifier = Modi
 private fun GameFormLayer(
     form: GameForm?,
     backdrop: Bitmap?,
+    skin: SkinFrame?,
     gameTitle: String,
     pictureTop: Dp,
     onAction: (FormAction) -> Unit,
@@ -530,6 +549,25 @@ private fun GameFormLayer(
                 ),
         ) {
             val sheetMax = maxHeight * SHEET_MAX_FRACTION
+            if (skin != null) {
+                // The phone skin stays: the handset with the dimmed picture in its window, as
+                // laid out under the game (same insets as the keypad's area).
+                Box(Modifier.fillMaxSize().windowInsetsPadding(safe.exclude(WindowInsets.ime))) {
+                    PhoneSkinBody(skin.art, skin.bodyTop, skin.pictureLeft, skin.pictureRight, skin.pictureTop, skin.pictureBottom)
+                    backdrop?.let {
+                        val picture = remember(it) { it.asImageBitmap() }
+                        Image(
+                            bitmap = picture,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            alpha = BACKDROP_ALPHA,
+                            modifier = Modifier
+                                .offset(skin.pictureLeft, skin.pictureTop)
+                                .size(skin.pictureRight - skin.pictureLeft, skin.pictureBottom - skin.pictureTop),
+                        )
+                    }
+                }
+            }
             Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier
@@ -538,7 +576,7 @@ private fun GameFormLayer(
                         .windowInsetsPadding(safe.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                         .padding(top = pictureTop),
                 ) {
-                    backdrop?.let {
+                    backdrop?.takeIf { skin == null }?.let {
                         val picture = remember(it) { it.asImageBitmap() }
                         Image(
                             bitmap = picture,

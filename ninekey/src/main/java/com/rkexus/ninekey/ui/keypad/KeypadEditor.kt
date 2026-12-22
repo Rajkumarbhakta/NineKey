@@ -209,7 +209,8 @@ fun KeypadEditor(
                         preview = preview,
                         iconPath = iconPath,
                         selected = (viewModel.selection as? KeypadSelection.Key)?.key,
-                        selectedGroup = (viewModel.selection as? KeypadSelection.Group)?.group,
+                        // An arranged pad (a skin, or a pad filling the screen) isn't where the saved keys are: no group outline then.
+                        selectedGroup = if (filled != null) null else (viewModel.selection as? KeypadSelection.Group)?.group,
                         groupBounds = { g -> viewModel.groupBounds(g, screen.first, screen.second) },
                         onSelect = viewModel::tapKey,
                         onDragStart = viewModel::beginChange,
