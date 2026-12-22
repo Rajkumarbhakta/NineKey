@@ -1455,3 +1455,11 @@ ScaleFX is Sp00kyFox's filter for pixel art (MIT License), from libretro's glsl-
 **Seen (not R8):** library search for "nova" doesn't find "N.O.V.A. Legacy" (the dots must be typed).
 **Left on the phone:** the release app with the 20 restored games (a second copy, about 17 MB) and `Download/NineKey-backup-2026-12-23.zip`.
 **Not checked in the release:** moving the Games folder, Opera Mini/internet switch, exporting a backup, the keypad editor, TalkBack.
+
+### Search ignores punctuation and spaces (Session 8, 2026-12-23)
+**Rajkumar:** "fix the search, keep the release app and backup".
+**Decided by me (tell me if you want otherwise):** search ignores spaces as well as punctuation and case (so "temple rush" finds "TempleRush3"); a query of only punctuation is looked up as typed.
+**Built:** `ui/search/LooseMatch.kt` (new, `looseMatch(text, query)`: compares letters and digits only, returns the matched range in the original title); `SearchViewModel` filters titles and makers with it; `SearchScreen.highlight` bolds that range (e.g. "N.O.V.A" in "N.O.V.A. Legacy").
+**Checked (phone, debug app):** "nova" → N.O.V.A. Legacy (highlighted); "spiderman" → Spider-Man 3 and The Amazing Spider Man 2; "temple rush" → TempleRush3 free; "n.o.v.a" → N.O.V.A. Legacy; "electronic" (maker) → FIFA 16 and UMK3. No crash.
+**Slip while testing:** a stray tap went to the phone's home screen and opened the Weather app and a Brave tab from it; closed with Back, nothing typed into them.
+**Kept on the phone (Rajkumar):** the release app with its games and `Download/NineKey-backup-2026-12-23.zip`.

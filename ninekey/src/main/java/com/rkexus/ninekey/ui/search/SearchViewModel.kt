@@ -37,7 +37,7 @@ class SearchViewModel @Inject constructor(
                 favouritesOnly = favOnly,
                 results = games
                     .filter { !favOnly || it.isFavourite }
-                    .filter { needle.isEmpty() || it.title.contains(needle, true) || it.vendor.contains(needle, true) }
+                    .filter { needle.isEmpty() || looseMatch(it.title, needle) != null || looseMatch(it.vendor, needle) != null }
                     .sortedBy { it.title.lowercase() },
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())

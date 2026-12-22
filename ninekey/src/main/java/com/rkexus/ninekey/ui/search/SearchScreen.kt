@@ -202,14 +202,13 @@ private fun ResultRow(game: Game, query: String, onClick: () -> Unit) {
 
 /** Bold Backlight on the matched part of the title, as in the design. */
 private fun highlight(text: String, query: String, color: androidx.compose.ui.graphics.Color): AnnotatedString {
-    val start = if (query.isEmpty()) -1 else text.indexOf(query, ignoreCase = true)
-    if (start < 0) return AnnotatedString(text)
+    val match = looseMatch(text, query) ?: return AnnotatedString(text)
     return buildAnnotatedString {
-        append(text.substring(0, start))
+        append(text.substring(0, match.first))
         withStyle(SpanStyle(color = color, fontWeight = FontWeight.Bold)) {
-            append(text.substring(start, start + query.length))
+            append(text.substring(match.first, match.last + 1))
         }
-        append(text.substring(start + query.length))
+        append(text.substring(match.last + 1))
     }
 }
 
